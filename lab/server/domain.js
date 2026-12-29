@@ -24,12 +24,17 @@ export function validateProblem(q, mode) {
   check(['javascript', 'python', 'c'].includes(language), 'Choose JavaScript, Python or C.')
   check(mode === 'campus' || language === 'javascript', 'Demo runs JavaScript only.')
   check(Array.isArray(q.tests) && q.tests.length && q.tests.length <= 8, 'Include 1 to 8 test cases.')
+  const hidden = q.tests.findIndex(t => t?.hidden === true)
+  check(hidden === -1 || mode === 'campus', 'Hidden cases require the campus runner.')
+  check(hidden === -1 || (hidden > 0 && q.tests.slice(hidden).every(t => t?.hidden === true)),
+    'Include a public example first, then put hidden tests at the end.')
   return {
     id: crypto.randomUUID(), title: str(q.title, 'problem title', 120).trim(),
     course: str(q.course, 'course', 100).trim(), difficulty: q.difficulty, language,
     description: str(q.description, 'description', 6000),
     starterCode: str(q.starterCode || '', 'starter code', 8000, true),
     tests: q.tests.map(t => ({
+      ...(t?.hidden === true ? { hidden:true } : {}),
       input: str(t?.input, 'test input', 2000, true),
       expected: str(t?.expected, 'expected output', 2000, true)
     }))
@@ -37,12 +42,12 @@ export function validateProblem(q, mode) {
 }
 export function grade(outputs, tests, at, verified) {
   check(Array.isArray(outputs) && outputs.length === tests.length, 'Incomplete run.')
-  const cases = tests.map(({ input, expected }, i) => {
+  const cases = tests.map(({ input, expected, hidden }, i) => {
     const actual = String(outputs[i]?.actual ?? '').slice(0, 2048)
     const error = String(outputs[i]?.error ?? '').slice(0, 500)
-    return { input, expected, actual: error || actual, passed: !error && actual.trim() === expected.trim() }
+    return { input, expected, ...(hidden ? { hidden:true } : {}), actual: error || actual, passed: !error && actual.trim() === expected.trim() }
   })
-  const error = outputs.find(o => o?.error)?.error
+  const error = outputs.find((o, i) => !tests[i].hidden && o?.error)?.error
   return { at, verified, cases, passed: cases.filter(c => c.passed).length, total: cases.length,
     ...(error ? { error: String(error).slice(0, 500) } : {}) }
 }
@@ -67,6 +72,16 @@ function dailyAssignments(store, now) {
     }
   }
   return result
+}
+
+function maskCase(item) {
+  if (!item.hidden) return item
+  const placeholder = { hidden:true, input:'Hidden case', expected:'Withheld' }
+  return 'passed' in item ? {...placeholder, actual:'Withheld', passed:item.passed} : placeholder
+}
+
+function maskResult(result) {
+  return {...result, cases:result.cases.map(maskCase)}
 }
 
 export function view(store, ctx) {
@@ -94,12 +109,14 @@ export function view(store, ctx) {
   }
   if (student && mode === 'campus') {
     const exams = new Set(state.assignments.filter(a => a.kind === 'exam' && locked.has(a.problemId)).map(a => a.id))
-    state.attempts = state.attempts.map(a => exams.has(a.assignmentId) ? { ...a, code: '', runs: [] } : a)
+    state.problems = state.problems.map(p => ({...p, tests:p.tests.map(maskCase)}))
+    state.attempts = state.attempts.map(a => exams.has(a.assignmentId) ?
+      { ...a, code: '', runs: [] } : { ...a, runs:a.runs.map(maskResult) })
   }
   return state
 }
 
-function writableAttempt(state, ctx, data, action) {
+function writableAttempt(store, state, ctx, data, action) {
   const assignment = state.assignments.find(a => a.id === data.assignmentId)
   check(ctx.me.role === 'student' && assignment, 'Choose an assigned task.', 403)
   check(ctx.now >= Date.parse(assignment.opensAt), 'This task has not opened.', 403)
@@ -107,19 +124,19 @@ function writableAttempt(state, ctx, data, action) {
   check(assignment.kind !== 'exam' || ctx.examReady, 'Open the campus configuration in Safe Exam Browser.', 403)
   const problem = state.problems.find(q => q.id === assignment.problemId)
   check(problem && (action === 'start' || !problem.locked), 'Start the exam before editing.', 403)
-  const previous = state.attempts.find(t => t.assignmentId === assignment.id)
+  const previous = store.attempts.find(t => t.assignmentId === assignment.id && t.studentId === ctx.me.id)
   check(!previous?.submittedAt, 'Submitted work is locked.', 409)
   check(action === 'start' || previous || assignment.kind !== 'exam', 'Start this exam first.', 403)
   const initial = {
     id: assignment.id + ':' + ctx.me.id, assignmentId: assignment.id, studentId: ctx.me.id,
     code: problem.starterCode, status: 'started', comments: [], runs: [], events: []
   }
-  return { assignment, problem, attempt: previous || initial }
+  return { assignment, problem:store.problems.find(p => p.id === problem.id), attempt: previous || initial }
 }
 
 export function runRequest(store, ctx, data) {
   check(ctx.me, 'Please sign in.', 401)
-  const { problem } = writableAttempt(view(store, ctx), ctx, data, 'run')
+  const { problem } = writableAttempt(store, view(store, ctx), ctx, data, 'run')
   return { problem, code: str(data.code, 'code', 32000) }
 }
 
@@ -171,10 +188,10 @@ export function mutate(store, ctx, action, data, outputs) {
     next = { ...attempt, comments: [...attempt.comments, note] }
   } else {
     check(['start', 'event', 'run', 'submit', 'save'].includes(action), 'Unknown action.')
-    const { assignment, problem, attempt } = writableAttempt(state, ctx, data, action)
+    const { assignment, problem, attempt } = writableAttempt(store, state, ctx, data, action)
     next = { ...attempt, updatedAt: at }
     if (action === 'start' && !attempt.updatedAt) {
-      next.code = store.problems.find(p => p.id === problem.id).starterCode
+      next.code = problem.starterCode
       next.events = [{ type: 'start', at, detail: assignment.kind === 'exam' && mode === 'campus' ?
         'Safe Exam Browser verified' : 'Opened task' }]
     }
@@ -200,5 +217,5 @@ export function mutate(store, ctx, action, data, outputs) {
   const i = store.attempts.findIndex(a => a.id === next.id)
   if (i < 0) store.attempts.push(next)
   else store.attempts[i] = next
-  return { attempts: [next], result: action === 'run' || action === 'submit' ? next.runs.at(-1) : undefined }
+  return { attempts: [next], result: action === 'run' || action === 'submit' ? maskResult(next.runs.at(-1)) : undefined }
 }

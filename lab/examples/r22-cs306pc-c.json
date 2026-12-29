@@ -1,0 +1,165 @@
+{
+  "source": {
+    "reference": "JNTUH R22 B.Tech CSE, II year I semester, CS306PC Data Structures Lab, page 48",
+    "url": "https://jntuhceh.ac.in/web/downloads/3_R22%20B.Tech.%20CSE.pdf#page=48",
+    "note": "Original practice problems aligned to selected topics. Faculty review required before use."
+  },
+  "problems": [
+    {
+      "title": "Reading list repair",
+      "course": "CS306PC · Data Structures Lab · C",
+      "language": "c",
+      "difficulty": "Easy",
+      "description": "Build a singly linked list of book IDs from the first line. The second line gives two IDs, A and B. Remove the first node with ID A if present and append a node with ID B. Print all remaining IDs from head to tail, separated by spaces.\n\nThere are 1 to 100 initial IDs. Each ID is between 1 and 999.",
+      "starterCode": "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n  // Separate the initial IDs from the edit, then create one node per ID.\n  return 0;\n}",
+      "tests": [
+        {
+          "input": "4 7 9 7\n7 2",
+          "expected": "4 9 7 2"
+        },
+        {
+          "input": "5\n5 3",
+          "expected": "3"
+        },
+        {
+          "input": "2 6 1\n8 4",
+          "expected": "2 6 1 4"
+        },
+        {
+          "input": "2 3 4\n2 9",
+          "expected": "3 4 9"
+        }
+      ]
+    },
+    {
+      "title": "Undo history",
+      "course": "CS306PC · Data Structures Lab · C",
+      "language": "c",
+      "difficulty": "Easy",
+      "description": "A drawing app records each new stroke with a positive integer ID. The command 0 undoes the most recent remaining stroke. Ignore undo when the history is empty. Use a stack to process one space-separated line of commands. Print the top stroke ID after the last command or EMPTY if there is none.\n\nThe line contains 1 to 100 commands between 0 and 999.",
+      "starterCode": "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n  // Use a stack for active strokes.\n  return 0;\n}",
+      "tests": [
+        {
+          "input": "3 9 0 7 0",
+          "expected": "3"
+        },
+        {
+          "input": "0 2 0",
+          "expected": "EMPTY"
+        },
+        {
+          "input": "0 8 6",
+          "expected": "6"
+        },
+        {
+          "input": "1 1 0 0 0",
+          "expected": "EMPTY"
+        }
+      ]
+    },
+    {
+      "title": "Printer queue",
+      "course": "CS306PC · Data Structures Lab · C",
+      "language": "c",
+      "difficulty": "Medium",
+      "description": "A shared printer has room for K jobs. The first line contains K. Positive integer commands on the second line add job IDs to the queue unless it is full. Each 0 prints and removes the oldest waiting job if one exists. Use a circular queue to preserve arrival order. Print the remaining IDs in order, separated by spaces, or EMPTY.\n\nCapacity is 1 to 20. There are 1 to 100 commands in the range 0 to 999.",
+      "starterCode": "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n  // Keep a head index and count. Reuse slots at the start of the buffer.\n  return 0;\n}",
+      "tests": [
+        {
+          "input": "2\n8 9 4 0 1",
+          "expected": "9 1"
+        },
+        {
+          "input": "3\n0 0 1 0",
+          "expected": "EMPTY"
+        },
+        {
+          "input": "1\n2 4 0 8",
+          "expected": "8"
+        },
+        {
+          "input": "3\n8 2 1 0 0 4 5",
+          "expected": "1 4 5"
+        }
+      ]
+    },
+    {
+      "title": "Combine race times",
+      "course": "CS306PC · Data Structures Lab · C",
+      "language": "c",
+      "difficulty": "Medium",
+      "description": "Two groups ran the same route. Each line contains one group’s finish times in seconds, in arbitrary order. Use merge sort to combine and sort the results in ascending order. Print one space-separated line and keep ties.\n\nEach group has 1 to 60 times. Each time is an integer between 1 and 3600.",
+      "starterCode": "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n  // Write a merge helper that consumes two sorted ranges.\n  return 0;\n}",
+      "tests": [
+        {
+          "input": "15 9 11\n12 9",
+          "expected": "9 9 11 12 15"
+        },
+        {
+          "input": "21\n5",
+          "expected": "5 21"
+        },
+        {
+          "input": "4 4 4\n4",
+          "expected": "4 4 4 4"
+        },
+        {
+          "input": "8 7 6\n5 4 3",
+          "expected": "3 4 5 6 7 8"
+        }
+      ]
+    },
+    {
+      "title": "Tree inspection route",
+      "course": "CS306PC · Data Structures Lab · C",
+      "language": "c",
+      "difficulty": "Medium",
+      "description": "Insert the unique integers on the input line into an initially empty binary search tree in the given order. Visit the root, then its left subtree, then its right subtree. Print the visited keys separated by spaces. Use an explicit stack to perform the traversal.\n\nThere are 1 to 80 keys in the range 1 to 999.",
+      "starterCode": "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n  // Build the tree in insertion order. Push the right child before the left.\n  return 0;\n}",
+      "tests": [
+        {
+          "input": "7 9 3 5 1",
+          "expected": "7 3 1 5 9"
+        },
+        {
+          "input": "3",
+          "expected": "3"
+        },
+        {
+          "input": "1 2 3 4",
+          "expected": "1 2 3 4"
+        },
+        {
+          "input": "8 4 9 2 5 1 6",
+          "expected": "8 4 2 1 5 6 9"
+        }
+      ]
+    },
+    {
+      "title": "Seat allocation cutoff",
+      "course": "CS306PC · Data Structures Lab · C",
+      "language": "c",
+      "difficulty": "Hard",
+      "description": "The first line gives the number K of available seats. The second line contains applicant scores. Use a heap to find the Kth highest score without sorting the entire input. Print the cutoff score. Count tied scores separately.\n\nThere are 1 to 200 scores from 0 to 100. K is at least 1 and at most the number of scores.",
+      "starterCode": "#include <stdio.h>\n#include <stdlib.h>\n\nint main(void) {\n  // Maintain a min-heap of the best K scores seen so far.\n  return 0;\n}",
+      "tests": [
+        {
+          "input": "2\n70 94 80 91",
+          "expected": "91"
+        },
+        {
+          "input": "3\n5 5 5 1",
+          "expected": "5"
+        },
+        {
+          "input": "1\n0",
+          "expected": "0"
+        },
+        {
+          "input": "4\n91 16 87 82",
+          "expected": "16"
+        }
+      ]
+    }
+  ]
+}

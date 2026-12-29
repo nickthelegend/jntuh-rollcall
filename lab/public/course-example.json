@@ -1,0 +1,17 @@
+{
+  "problems": [
+    {
+      "title": "Double a number",
+      "course": "Programming fundamentals",
+      "language": "javascript",
+      "difficulty": "Easy",
+      "description": "Read one integer between -100 and 100. Return twice its value as a string.",
+      "starterCode": "function solve(input) {\n  const n = Number(input);\n  // Return twice its value.\n}",
+      "tests": [
+        { "input": "3", "expected": "6" },
+        { "input": "-4", "expected": "-8" },
+        { "input": "0", "expected": "0" }
+      ]
+    }
+  ]
+}

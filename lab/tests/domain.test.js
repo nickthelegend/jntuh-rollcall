@@ -139,3 +139,27 @@ test('QuickJS cases are isolated, bounded and have no host bindings', async () =
   assert.ok(probe.every(o=>o.actual==='1,undefined,undefined,undefined'))
   assert.match(evaluate(engine,'function solve(){ while(true){} }',[tests[0]])[0].error,/interrupt/i)
 })
+
+test('hidden campus tests stay private across runs, browser events and feedback', () => {
+  const {store,faculty,student} = setup()
+  const cases = [{input:'example',expected:'public'}, {input:'secret-input',expected:'secret-output',hidden:true}]
+  const imported = {problems:[{...store.problems[0],tests:cases}]}
+  assert.throws(()=>mutate(store,{...faculty,mode:'demo'},'import',imported), /campus/)
+  const {problems:[p]} = mutate(store,faculty,'import',imported)
+  const {assignments:[a]} = mutate(store,faculty,'post',{...store.assignments[0],problemId:p.id})
+  const work = {assignmentId:a.id,code:'function solve(input){ return input }'}
+  assert.equal(runRequest(store,student,work).problem.tests[1].input,'secret-input')
+  const outputs = [{actual:'public'},{error:'secret-error'}]
+  const {result} = mutate(store,student,'run',work,outputs)
+  assert.equal(result.passed,1)
+  assert.ok(!JSON.stringify(result).includes('secret-'))
+  mutate(store,student,'event',{...work,type:'copy'})
+  mutate(store,student,'submit',work,outputs)
+  assert.ok(!JSON.stringify(view(store,student)).includes('secret-'))
+  const record = view(store,faculty).attempts.find(t => t.assignmentId===a.id)
+  for (const run of record.runs) {
+    assert.equal(run.cases[1].input,'secret-input')
+    assert.equal(run.cases[1].expected,'secret-output')
+    assert.equal(run.cases[1].actual,'secret-error')
+  }
+})

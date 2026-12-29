@@ -5,7 +5,7 @@ export interface User {
 export interface Problem {
   id: string; title: string; course: string; language: 'javascript' | 'python' | 'c';
   description: string; difficulty: 'Easy' | 'Medium' | 'Hard'; starterCode: string;
-  tests: { input: string; expected: string }[]; locked?: boolean;
+  tests: { input: string; expected: string; hidden?: boolean }[]; locked?: boolean;
 }
 export interface Assignment {
   id: string; problemId: string; problemIds?: string[]; title: string; kind: 'practice' | 'lab' | 'exam';
@@ -13,7 +13,7 @@ export interface Assignment {
 }
 export interface Result {
   at: string; passed: number; total: number; error?: string; verified: boolean;
-  cases: { input: string; expected: string; actual: string; passed: boolean }[];
+  cases: { input: string; expected: string; hidden?: boolean; actual: string; passed: boolean }[];
 }
 export interface Attempt {
   id: string; studentId: string; assignmentId: string; code: string;
