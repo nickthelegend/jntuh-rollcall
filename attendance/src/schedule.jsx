@@ -56,6 +56,7 @@ export function Agenda(props){
     <section className="panel agenda">
       <div className="split"><h2>{date===today()?'Today’s classes':fmt(date,{weekday:'long'})}<span className="count">{rows.filter(r=>!r.cancelled).length}</span></h2>
       <PickDate date={date} setDate={setDate}/></div>
+      {date!==today()&&<button className="mobileToday link" onClick={()=>setDate(today())}>Back to today</button>}
       <Week date={date} setDate={setDate}/>
       <div className="periods">{rows.map((r,i)=>{
         const done=isMarked(r),active=next===r&&canMark(r),mine=r.marks[v.user.studentId]

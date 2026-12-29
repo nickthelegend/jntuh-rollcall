@@ -232,3 +232,14 @@ textarea{min-height:96px;resize:vertical}
   .filters button{padding-inline:6px}.report .avatar{display:none}.pageTitle .link{font-size:14px}
   .save button{font-size:14px;padding-inline:12px}
 }
+.mobileWeek,.mobileToday{display:none}
+.year{margin-left:-4px}
+@media(max-width:590px){
+  .dateInput{padding-inline:4px;min-width:52px;justify-content:center}
+  .date{gap:0}.date .resetdate,.year,.dateInput svg,.week .icon{display:none}
+  .week{grid-template-columns:repeat(7,minmax(0,1fr))}
+  .mobileWeek{display:inline-flex;width:44px;color:#455674;border-radius:10px}
+  .mobileWeek:hover{background:var(--tint)}
+  .mobileToday{display:flex;margin-inline:auto}
+  .agenda>.split{flex-wrap:wrap}
+}

@@ -6,7 +6,7 @@ export const fmt=(str,options={day:'numeric',month:'short'})=>new Intl.DateTimeF
 export const stamp=s=>fmt(s,{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})
 export const cap=s=>s.charAt(0).toUpperCase()+s.slice(1)
 export const pc=n=>n==null?'—':n+'%'
-export const initials=n=>n.replace(/^Dr\. /,'').split(/\s+/).map(p=>p[0]).slice(0,2).join('')
+export const initials=n=>n.replace(/^(Dr\. |Guardian of )/,'').split(/\s+/).map(p=>p[0]).slice(0,2).join('')
 export const low=(s,t)=>s.held>0&&s.present*100<s.held*t
 export const isMarked=r=>Object.keys(r.marks).length>0
 export const firstDay=d=>shift(d,1-(new Date(d).getUTCDay()||7))
@@ -53,8 +53,8 @@ export function Week({date,setDate}){
     <span>{fmt(d,{weekday:'short'}).slice(0,3)}</span><b>{Number(d.slice(-2))}</b></button>)}
   <IconBtn title="Next week" onClick={()=>setDate(shift(date,7))}><ChevronRight/></IconBtn></div>
 }
-export function PickDate({date,setDate}){return <div className="row date">{date!==today()&&<button className="link" onClick={()=>setDate(today())}>Today</button>}
-  <label className="dateInput"><CalendarDays/>{fmt(date,{day:'numeric',month:'short',year:'numeric'})}<input type="date" value={date} aria-label="Choose a date" onClick={e=>{try{e.target.showPicker()}catch{}}} onChange={e=>e.target.value&&setDate(e.target.value)}/></label></div>}
+export function PickDate({date,setDate}){return <div className="row date">{date!==today()&&<button className="link resetdate" onClick={()=>setDate(today())}>Today</button>}<button className="mobileWeek" aria-label="Previous week" onClick={()=>setDate(shift(date,-7))}><ChevronLeft/></button>
+  <label className="dateInput"><CalendarDays/>{fmt(date)}<span className="year">{date.slice(0,4)}</span><input type="date" value={date} aria-label="Choose a date" onClick={e=>{try{e.target.showPicker()}catch{}}} onChange={e=>e.target.value&&setDate(e.target.value)}/></label><button className="mobileWeek" aria-label="Next week" onClick={()=>setDate(shift(date,7))}><ChevronRight/></button></div>}
 export function Subjects({v,person}){
   const names=[...new Set([...v.timetable,...v.sessions].filter(s=>s.sectionId===person.sectionId).map(s=>s.subject))]
   const overall=stats(v,person.id)
