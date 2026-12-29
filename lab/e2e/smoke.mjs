@@ -55,6 +55,7 @@ async function test(width) {
     await role('faculty')
     await see('Lab monitor')
     await shot('monitor')
+    assert.equal(await page.locator('.filters button').evaluateAll(els => els.some(el => el.scrollWidth > el.clientWidth + 1)), false)
     await page.locator('.record.student').filter({ hasText: 'Ananya Reddy' }).click()
     await shot('review')
     await click('Runs')

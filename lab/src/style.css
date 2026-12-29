@@ -201,7 +201,7 @@ nav button[aria-current] svg, .tabs button[aria-pressed=true] svg, .policy svg {
 pre { color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); }
 .results pre { background: var(--raised); border-radius: 8px; margin-top: 7px; padding: 12px 16px; font-size: 15px; }
 .focus .panes { grid-template-columns: minmax(0, 1fr); }
-.focus .problem { display: none; }
+@media (min-width: 841px) { .focus .problem { display: none; } }
 .comments { display: grid; gap: 18px; }
 .comments article { padding-bottom: 14px; border-bottom: 1px solid var(--line); }
 .comments p { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 6px; }
@@ -298,7 +298,7 @@ label { display: grid; gap: 7px; text-align: left; font-size: 14px; color: #d4d7
 .tally { color: var(--accent); font-size: 15px; }
 .tools { margin-bottom: 16px; gap: 12px; }
 .filters { gap: 4px; max-width: 100%; overflow-x: auto; scrollbar-width: thin; }
-.filters button { padding: 0 12px; color: var(--muted); border-radius: 8px; }
+.filters button { flex: none; padding: 0 12px; color: var(--muted); border-radius: 8px; }
 .filters button[aria-pressed=true] { background: #2a2e33; color: var(--text); }
 .filters button span { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .search { position: relative; }
@@ -403,7 +403,7 @@ dialog .toast { position: sticky; left: 0; transform: none; bottom: 0; margin: 1
   .student .record-main { grid-column: 1; }
   .student .record-main + span { justify-self: end; }
   .student .grade { grid-column: 1; padding-left: 44px; }
-  .filters { width: 100%; }
+  .filters { width: 100%; flex-wrap: wrap; }
   .search { width: 100%; }
   .search input { min-width: 0; }
   .tools select { width: 100%; }
@@ -418,7 +418,7 @@ dialog .toast { position: sticky; left: 0; transform: none; bottom: 0; margin: 1
   .tabs button, .filters button { min-width: 44px; }
   .identity { min-width: 44px; }
   .record .avatar { width: 36px; flex-shrink: 0; }
-  .file, .page-title .end { flex-wrap: wrap; }
+  .file, .page-title .end, fieldset .row, dialog form > .row { flex-wrap: wrap; }
 }
 
 @media (max-width: 370px) { .mobile-nav button { font-size: 13px; padding-inline: 2px; } }

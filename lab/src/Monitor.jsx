@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Activity, ArrowRight, ChevronRight, FileCode2, MessageSquareText, Plus, RefreshCw, ShieldCheck } from 'lucide-react'
+import { Activity, ArrowRight, ChevronRight, FileCode2, MessageSquareText, RefreshCw, ShieldCheck } from 'lucide-react'
 import { Comments, Dialog, Empty, IconButton, find, format, initials, kinds, remaining, submitted } from './components'
 import { SearchBox } from './Course'
 import Editor from './Editor'

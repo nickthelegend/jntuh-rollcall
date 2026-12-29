@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { ArrowRight, BookMarked, CalendarClock, CalendarDays, ChevronRight, CircleCheck, FileUp,
-  FilePlus2, Layers, Minus, Plus, Repeat2, Search, ShieldCheck, X } from 'lucide-react'
+  FilePlus2, Layers, Minus, Plus, Repeat2, Search, ShieldCheck } from 'lucide-react'
 import { sections } from '../server/client'
 import { Dialog, IconButton, find, format, kinds, languages, status, submitted } from './components'
 

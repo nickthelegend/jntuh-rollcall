@@ -48,6 +48,9 @@ function App() {
   const assignments = state?.assignments || []
   const item = find(assignments, selection) || assignments.find(a => !future(a) && remaining(a) > 0) || assignments[0]
   const problem = item && find(state.problems, item.problemId)
+  useEffect(() => {
+    if (item && !selection) setSelection(item.id)
+  }, [item?.id, selection])
   const attempt = state?.attempts.find(a => a.assignmentId === item?.id && a.studentId === state.me?.id)
   useEffect(() => {
     if (!state?.me) return

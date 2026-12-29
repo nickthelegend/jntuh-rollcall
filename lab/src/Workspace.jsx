@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { ArrowUpRight, BookOpen, Check, CircleCheck, CircleX, Clock3, CloudCheck, CodeXml, FileText, History,
   Maximize, MessageSquareText, Minimize, Play, RotateCcw, ShieldCheck, SquareTerminal, TestTubes, Timer, TriangleAlert } from 'lucide-react'
-import { Comments, Dialog, Empty, IconButton, format, future, kinds, languages, remaining, submitted } from './components'
+import { Comments, Dialog, Empty, IconButton, format, future, languages, remaining, submitted } from './components'
 import Editor from './Editor'
 import { useActivity } from './activity'
 
@@ -112,7 +112,7 @@ export default function Workspace({ item, problem, attempt, state, act, notify, 
   const [panel, setPanel] = useState('Problem')
   const [full, setFull] = useState(false)
   const [results, setResults] = useState(done)
-  const [stale, setStale] = useState(false)
+  const [stale, setStale] = useState(!!attempt?.runs.length && !done)
   const wantsStart = exam && !accepted && !done
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
@@ -121,8 +121,19 @@ export default function Workspace({ item, problem, attempt, state, act, notify, 
   }, [])
   const closed = Date.parse(item.dueAt) <= now || Date.parse(item.opensAt) > now
   const readonly = done || closed || wantsStart || problem.locked
-  const dirty = code !== saved && !done
   const pending = useRef(null)
+  const dirty = code !== saved && !done
+  useEffect(() => {
+    if (attempt && (done || problem.locked)) {
+      setCode(attempt.code)
+      setSaved(attempt.code)
+    } else if (attempt && !dirty && !pending.current && !busy && attempt.code !== saved) {
+      setCode(attempt.code)
+      setSaved(attempt.code)
+      setStale(true)
+    }
+  }, [attempt?.code, done, problem.locked])
+
   const timer = useRef(null)
   const record = (type, detail) => act('event', { assignmentId, type, detail })
   useActivity({ item, active: !readonly, record, notify })
@@ -225,21 +236,21 @@ export default function Workspace({ item, problem, attempt, state, act, notify, 
             <IconButton title={full ? 'Restore layout' : 'Expand editor'} onClick={() => setFull(!full)}>{full ? <Minimize/> : <Maximize/>}</IconButton>
           </div>
         </div>
-        <Editor code={code} language={problem.language} readOnly={readonly || !!busy}
+        <Editor code={problem.locked ? '' : code} language={problem.language} readOnly={readonly || !!busy}
           onRun={() => execute('run')} onChange={value => {
             if (item.kind !== 'practice' && value.length - code.length > 120) record('large_edit', String(value.length - code.length) + ' characters')
             setStale(true)
             setCode(value)
             setSaveFailed(false)
           }}/>
-        {!done && item.kind !== 'practice' && <div className="policy"><ShieldCheck />{exam ? 'Exam logging on' : 'Faculty see code, runs, pastes and large edits.'}</div>}
+        {!readonly && item.kind !== 'practice' && <div className="policy"><ShieldCheck />{exam ? 'Exam logging on' : 'Faculty see code, runs, pastes and large edits.'}</div>}
       </section>
       <Cases {...{ problem, attempt, busy, stale }} showResults={results} setShowResults={setResults}/>
     </div>
-    {confirm && <Dialog title={confirm} close={() => setConfirm('')}>
+    {confirm && !readonly && <Dialog title={confirm} close={() => setConfirm('')}>
       {confirm.startsWith('Submit') ? <>
         <p>Submitting locks this answer for review.</p>
-        {!attempt?.runs.length || stale ? <p className="warn"><TriangleAlert />Run this version before submitting.</p> :
+        {!attempt?.runs.length || stale ? <p className="warn"><TriangleAlert />Submission runs tests again.</p> :
           <p>Last run passed {attempt.runs.at(-1).passed} of {attempt.runs.at(-1).total} tests.</p>}
         <div className="end"><button onClick={() => setConfirm('')}>Cancel</button><button className="primary" onClick={() => execute('submit')}>Confirm submission</button></div>
       </> : <>
