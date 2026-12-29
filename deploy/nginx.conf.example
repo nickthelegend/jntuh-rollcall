@@ -1,0 +1,31 @@
+# Include within http {}. Replace both origins, cert paths and proxy policy for host X.
+limit_req_zone $binary_remote_addr zone=campus_web:10m rate=25r/s;
+server {
+    listen 443 ssl;
+    server_name attendance.campus.example.invalid;
+    ssl_certificate /etc/jntuh-campus/attendance.crt;
+    ssl_certificate_key /etc/jntuh-campus/attendance.key;
+    client_max_body_size 64k;
+    access_log off;
+    location / {
+        limit_req zone=campus_web burst=100 nodelay;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_pass http://127.0.0.1:8181;
+    }
+}
+server {
+    listen 443 ssl;
+    server_name lab.campus.example.invalid;
+    ssl_certificate /etc/jntuh-campus/lab.crt;
+    ssl_certificate_key /etc/jntuh-campus/lab.key;
+    client_max_body_size 512k;
+    access_log off;
+    location / {
+        limit_req zone=campus_web burst=100 nodelay;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_read_timeout 45s;
+        proxy_pass http://127.0.0.1:8182;
+    }
+}

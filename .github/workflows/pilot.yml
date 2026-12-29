@@ -1,0 +1,43 @@
+name: Campus checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        app: [attendance, lab]
+    defaults:
+      run:
+        working-directory: ${{ matrix.app }}
+    services:
+      mongo:
+        image: mongo:7
+        ports: ["27017:27017"]
+    env:
+      TEST_MONGODB_URI: mongodb://127.0.0.1:27017
+      LAB_TEST_MONGO: mongodb://127.0.0.1:27017
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ${{ matrix.app }}/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Exercise demo UI with the production adapter
+        env:
+          APP_MODE: demo
+          LAB_MODE: demo
+          PORT: 8180
+          BASE_URL: http://127.0.0.1:8180
+          LAB_URL: http://127.0.0.1:8180
+        run: |
+          node ../serve.mjs &
+          pid=$!
+          trap 'kill "$pid"' EXIT
+          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS "$BASE_URL" >/dev/null
+          npm run e2e

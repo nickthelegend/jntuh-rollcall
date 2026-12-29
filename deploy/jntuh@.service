@@ -1,0 +1,20 @@
+[Unit]
+Description=JNTUH pilot web service %i
+After=network-online.target
+
+[Service]
+Type=simple
+User=jntuh-%i
+WorkingDirectory=/srv/jntuh-campus/%i
+EnvironmentFile=/etc/jntuh-campus/%i.env
+ExecStart=/usr/bin/node ../serve.mjs
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,10 @@
+[Unit]
+Description=Check JNTUH guardian reports every five minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=5min
+Unit=jntuh-notices.service
+
+[Install]
+WantedBy=timers.target

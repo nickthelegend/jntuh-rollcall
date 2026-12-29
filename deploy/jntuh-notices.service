@@ -1,0 +1,17 @@
+[Unit]
+Description=Process JNTUH guardian reminders
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=jntuh-notices
+WorkingDirectory=/srv/jntuh-campus/attendance
+EnvironmentFile=/etc/jntuh-campus/attendance.env
+EnvironmentFile=/etc/jntuh-campus/worker.env
+ExecStart=/usr/bin/node server/worker.js
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+UMask=0077
+TimeoutStartSec=30min
