@@ -68,10 +68,14 @@ export async function close() {
 }
 
 export async function save(collection, before, data, extra = {}) {
-  const doc = { _id: before._id, data, ...extra }
+  // Worker progress changes storage revision without invalidating every open
+  // attendance form. A stale read still cannot replace a concurrent reservation.
+  const doc = { _id: before._id, revision: token(), data, ...extra }
   check(BSON.calculateObjectSize(doc) < 15 * 1024 * 1024,
     'The semester archive is full. Ask the administrator to start a new archive.', 507)
-  const result = await collection.replaceOne({ _id: before._id, 'data.version': before.data.version }, doc)
+  const result = await collection.replaceOne({
+    _id: before._id, revision: before.revision ?? null, 'data.version': before.data.version
+  }, doc)
   check(result.matchedCount, 'Another person saved changes. Refresh and review this register.', 409)
 }
 

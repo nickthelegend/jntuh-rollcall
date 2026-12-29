@@ -13,7 +13,6 @@ async function edit(db, transform) {
     const data = structuredClone(current.data)
     const value = transform(data)
     if (!value) return null
-    data.version++
     try {
       await save(registers, current, data)
       return value
@@ -83,13 +82,13 @@ function complete(data, job, outcome, now) {
 }
 
 export async function runWorker(db, {
-  now = Date.now(), enabled = false, sender = sendMessage, limit = 40
+  now, enabled = false, sender = sendMessage, limit = 40
 } = {}) {
   const count = await edit(db, data => scheduleNotices(data, now))
   const summary = { scheduled: count || 0, accepted: 0, errors: 0 }
   if (!enabled) return summary
   for (let index = 0; index < limit; index++) {
-    const job = await edit(db, data => claim(data, now))
+    const job = await edit(db, data => claim(data, now ?? Date.now()))
     if (!job) break
     if (job.skip) continue
     const account = await db.collection('accounts').findOne({
@@ -109,7 +108,7 @@ export async function runWorker(db, {
     }
     if (outcome.receipt) summary.accepted++
     else summary.errors++
-    await edit(db, data => complete(data, job, outcome, now))
+    await edit(db, data => complete(data, job, outcome, now ?? Date.now()))
   }
   return summary
 }

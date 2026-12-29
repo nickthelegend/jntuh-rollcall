@@ -166,3 +166,46 @@ test('demo web handler never accepts cross-site requests', async () => {
   assert.equal(res.statusCode, 403)
   assert.match(response.error, /attendance app/)
 })
+
+test('phone adapters send a generic SMS or approved static WhatsApp template with no variable report data', async t => {
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (url, req) => {
+    calls.push({ url, fields: Object.fromEntries(req.body) })
+    return new Response(JSON.stringify({ sid: 'test-receipt', status: 'queued' }))
+  })
+  const config = {
+    APP_MODE: 'campus', MONGODB_URI: 'mongodb://mongo', DELIVERY_ENABLED: 'true',
+    CAMPUS_ORIGIN: 'https://campus.example.invalid', TWILIO_ACCOUNT_SID: 'AC' + '0'.repeat(32),
+    TWILIO_AUTH_TOKEN: 'fake', TWILIO_SMS_FROM: '+12025550111', TWILIO_WHATSAPP_FROM: '+12025550112',
+    TWILIO_WHATSAPP_CONTENT_SID: 'approved-test-template'
+  }
+  const contact = verifiedContact({ channels: ['sms', 'whatsapp'], phone: '+12025550100',
+    verifiedAt: '2020-01-01', consentAt: '2020-01-01' })
+  assert.equal(await sendMessage('sms', contact, config), 'test-receipt')
+  assert.equal(await sendMessage('whatsapp', contact, config), 'test-receipt')
+  assert.equal(calls.length, 2)
+  assert.equal(calls[0].fields.Body, invitation(config.CAMPUS_ORIGIN).text)
+  assert.equal(calls[0].fields.To, contact.phone)
+  assert.equal(calls[1].fields.ContentSid, config.TWILIO_WHATSAPP_CONTENT_SID)
+  assert.equal(calls[1].fields.Body, undefined)
+  assert.equal(calls[1].fields.ContentVariables, undefined)
+  assert.equal(calls[1].fields.To, 'whatsapp:' + contact.phone)
+})
+
+test('local demo persists a guardian receipt even when browser storage is unavailable', async t => {
+  const { open, send } = await import('../server/client.js')
+  t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({ mode: 'demo-local' })))
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: undefined })
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original)
+    else delete globalThis.localStorage
+  })
+  const start = await open()
+  assert.equal(start.mode, 'demo')
+  assert.match(start.storageWarning, /unavailable/)
+  const account = await send('switch', { role: 'guardian' })
+  await send('ack', { id: account.notices[0].id })
+  const facultyView = await send('switch', { role: 'faculty' })
+  assert.ok(facultyView.notices.find(n => n.id === account.notices[0].id).acknowledgedAt)
+})

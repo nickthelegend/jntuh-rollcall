@@ -9,7 +9,11 @@ let memory
 function load() {
   try {
     const raw = localStorage.getItem(storageKey)
-    if (raw) return JSON.parse(raw)
+    if (raw) {
+      const saved = JSON.parse(raw)
+      if (saved.mode === 'demo' && saved.user && Array.isArray(saved.sessions) &&
+          (!memory || saved.version >= memory.version)) return saved
+    }
   } catch { /* private browsing may block browser storage */ }
   return memory ? structuredClone(memory) : seed()
 }

@@ -59,7 +59,7 @@ test('Mongo demo isolates independent browsers and persists through role changes
 
 const verifiedAt = '2026-01-01T00:00:00Z'
 const fixture = {
-  students: [{ sectionId: 'regular', roll: 'SAMPLE-1', name: 'Example student' }],
+  students: [{ sectionId: 'regular', roll: 'SAMPLE-1', name: 'Example student', enrolledAt: '2025-06-01' }],
   accounts: [
     { name: 'Example lecturer', role: 'faculty', username: 'faculty', password },
     { name: 'Example student', role: 'student', roll: 'SAMPLE-1', username: 'student', password },
@@ -84,6 +84,7 @@ test('private campus HTTP workflow, authorisation, race protection, worker, foll
   assert.equal((await api('login', { username: 'faculty', password: 'wrong' })).httpStatus, 401)
   const faculty = await api('login', { username: 'faculty', password })
   assert.equal(faculty.students.length, 1)
+  assert.equal(faculty.students[0].enrolledAt, '2025-06-01')
   assert.equal(faculty.students[0].email, undefined)
   assert.doesNotMatch(JSON.stringify(faculty), /guardian@example|12025550100|salt|hash|verifiedAt|consentAt/)
   assert.equal((await api('switch', { role: 'guardian' }, faculty)).httpStatus, 404)
@@ -113,6 +114,7 @@ test('private campus HTTP workflow, authorisation, race protection, worker, foll
   assert.deepEqual(deliveries.sort(), ['email', 'sms', 'sms'])
   const parent = await api('login', { username: 'parent', password })
   assert.equal(parent.notices[0].status, 'sent')
+  assert.equal(parent.version, registered.version, 'delivery jobs should not invalidate in-progress register forms')
   assert.doesNotMatch(JSON.stringify(parent), /provider-test-receipt/)
   const ack = await api('ack', { id }, parent)
   assert.equal(ack.notices[0].status, 'acknowledged')

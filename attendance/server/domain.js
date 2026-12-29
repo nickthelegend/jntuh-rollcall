@@ -101,7 +101,7 @@ function audit(data, user, action, detail, now) {
   data.audit.unshift({ at: new Date(now).toISOString(), action, actor: user.name, detail,
     ...(user.username ? { username: user.username } : {}) })
 }
-function slot(data, p) {
+function slot(data, p, now) {
   const section = find(data.sections, p.sectionId, 'section')
   check(Number.isInteger(p.day) && p.day >= 1 && p.day <= 7, 'Choose a weekday.')
   const existing = p.id ? find(data.timetable, p.id, 'period') : null
@@ -111,7 +111,7 @@ function slot(data, p) {
   collision(data.timetable.filter(s => s.id !== id && s.day === row.day), row)
   // A recurring change never rewrites a recorded session or override.
   collision(data.sessions.filter(s => s.slotId !== id && weekday(s.date) === row.day &&
-    s.date >= today() && !data.sessions.some(ex => ex.slotId === id && ex.date === s.date)), row)
+    s.date >= today(now) && !data.sessions.some(ex => ex.slotId === id && ex.date === s.date)), row)
   if (existing) Object.assign(existing, row)
   else data.timetable.push(row)
   return section.name + ' · ' + row.subject + ' · ' + row.start
@@ -196,10 +196,11 @@ export function queue(data, kind, sectionId, studentIds, now, closed = false) {
       if (!channels.length) continue
       data.notices = data.notices.filter(n => n.id !== id)
     }
-    // Don't repeat a scheduled low-attendance alert daily for an unchanged register.
+    // A scheduled catch-up should not send another low alert after a run
+    // of present marks. A newly verified guardian can still receive a reminder.
     if (closed && kind === 'threshold' && data.notices.some(n =>
-      n.studentId === studentId && n.kind === kind && n.held === held &&
-      n.present === present && n.status !== 'unverified')) continue
+      n.studentId === studentId && n.kind === kind && n.held - n.present === held - present &&
+      (n.status !== 'unverified' || !channels.length))) continue
     const status = !channels.length ? 'unverified' : data.mode === 'demo' ? 'simulated' : 'queued'
     data.notices.unshift({
       id, studentId, kind, from, to, percent, held, present, threshold: data.policy.threshold,
@@ -253,7 +254,7 @@ function change(data, action, p, user, now) {
       data.students.push({ id, sectionId, name, roll, channels: [], enrolledAt: today(now) })
       return roll + ' · ' + sectionId
     }
-    case 'slot': return slot(data, p)
+    case 'slot': return slot(data, p, now)
     case 'mark':
     case 'exception': return record(data, action, p, now)
     case 'notify': {

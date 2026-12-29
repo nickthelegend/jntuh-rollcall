@@ -2,7 +2,7 @@
 // credentials and permissions never come from the student-facing browser.
 import { readFile, stat } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
-import { blank, check, field, mutate, InputError } from './domain.js'
+import { blank, check, field, mutate, InputError, today, shift } from './domain.js'
 import { close, database, environment, passwordHash, save, token } from './store.js'
 
 export function verifiedContact(input) {
@@ -67,8 +67,17 @@ export async function provision(db, input) {
   check(Array.isArray(students) && Array.isArray(accounts), 'Supply students and accounts as arrays.')
   for (const entry of students) {
     const existing = data.students.find(s => s.roll === field(entry.roll, 'roll').toUpperCase())
-    if (!existing) mutate(data, 'enroll', entry, operator)
-    else check(existing.sectionId === entry.sectionId && existing.name === entry.name,
+    if (!existing) {
+      mutate(data, 'enroll', entry, operator)
+      if (entry.enrolledAt !== undefined) {
+        const date = entry.enrolledAt
+        check(typeof date === 'string' && /^\d{4}-\d\d-\d\d$/.test(date) &&
+          Number.isFinite(Date.parse(date)) && shift(date, 0) === date && date <= today(),
+          'Provide an enrolment date no later than today.')
+        data.students.at(-1).enrolledAt = date
+      }
+    } else check(existing.sectionId === entry.sectionId && existing.name === entry.name &&
+      (!entry.enrolledAt || entry.enrolledAt === existing.enrolledAt),
       'A roll number was already assigned to a different enrolment.')
   }
   const updates = []
