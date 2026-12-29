@@ -1,0 +1,16 @@
+node_modules/
+dist/
+coverage/
+.vercel/
+.env*
+!.env.example
+*.log
+.DS_Store
+tmp/
+.secrets/
+*.seb
+*.pem
+*.key
+*.local
+*.local.*
+.impeccable/
