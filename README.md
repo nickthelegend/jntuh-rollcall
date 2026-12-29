@@ -64,3 +64,5 @@ Use synthetic data. Each test suite creates disposable databases when the test U
 (cd attendance && TEST_MONGODB_URI=mongodb://127.0.0.1:27129 npm test && npm run build && npm run e2e)
 (cd lab && LAB_TEST_MONGO=mongodb://127.0.0.1:27129 npm test && npm run build && npm run e2e)
 ```
+
+See the [illustrated desktop and phone walkthrough](docs/walkthrough.md) for each role.
