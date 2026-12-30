@@ -1,6 +1,19 @@
 # JNTUH campus pilot
 
-Two responsive web applications for second-year CSE. Start with the [two-page lecturer brief](output/pdf/JNTUH-CSE-pilot.pdf).
+Two responsive web applications for second-year CSE. [Watch the 74-second walkthrough](output/video/JNTUH-CSE-demo.mp4) or [open the two-page lecturer brief](output/pdf/JNTUH-CSE-pilot.pdf).
+
+The MP4 uses English narration, on-screen captions and chapter markers. The closing QR codes open the same demos as the handout. Both files can be shared directly with a lecturer. GitHub links require repository access.
+
+| Time | What to look for |
+| --- | --- |
+| 00:00 | Faculty open the register, record an absence and check the new notice. |
+| 00:17 | A guardian acknowledges it. Faculty verify the receipt in the activity log. |
+| 00:29 | A student checks how many classes they need to attend and filters by subject. |
+| 00:35 | A student fixes a failing solution, passes all five tests and locks the submission. |
+| 00:52 | Faculty review the code, ask a question and receive the student’s reply. |
+| 01:00 | A coordinator imports exercises, checks section enrolment and posts a daily rotation. |
+
+## Try the demos
 
 | Application | Try with sample data | Project |
 | --- | --- | --- |
