@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import '@fontsource-variable/dm-sans/index.css'
 import './style.css'
+import { newestFirst } from './presentation.js'
 import { open, send } from '../server/client.js'
 import { stats, today } from '../server/domain.js'
 import { ClassHeader, SectionPicker, Sheet, Avatar, IconBtn, Banner, low, cap } from './common.jsx'
@@ -49,8 +50,15 @@ function App() {
   const [route, visit] = useState(location.hash.slice(1) || 'schedule'),
     [filter, setFilter] = useState('')
   const lock = useRef(false)
+  const dirty = useRef(false)
+  const [discard, setDiscard] = useState(false)
   useEffect(() => {
-    const update = () => {
+    const update = (event) => {
+      if (dirty.current) {
+        history.replaceState(null, '', event.oldURL)
+        if (!lock.current) setDiscard(true)
+        return
+      }
       visit(location.hash.slice(1) || 'schedule')
       close()
       window.scrollTo(0, 0)
@@ -71,7 +79,13 @@ function App() {
     visit(tab)
     close()
   }
+  function requestClose() {
+    if (dirty.current) setDiscard(true)
+    else close()
+  }
   function close() {
+    dirty.current = false
+    setDiscard(false)
     setDialog(null)
     fail('')
   }
@@ -177,7 +191,8 @@ function App() {
   const below = roster
     .filter((s) => low(s.stats, v.policy.threshold))
     .sort((a, b) => a.stats.percent - b.stats.percent)
-  const notices = v.notices.filter((n) => roster.some((s) => s.id === n.studentId))
+  const sectionIds = new Set(roster.map((s) => s.id))
+  const notices = newestFirst(v.notices.filter((n) => sectionIds.has(n.studentId)))
   const tabs = faculty
     ? facultyTabs
     : role === 'guardian'
@@ -201,7 +216,8 @@ function App() {
     close,
     submit,
     busy,
-    filter
+    filter,
+    dirty
   }
   const select = (key) => {
     setId(key)
@@ -261,7 +277,7 @@ function App() {
         <Sheet
           key={dialog.type}
           title={titles[dialog.type]}
-          close={close}
+          close={requestClose}
           error={error}
           clear={clear}
           busy={busy}
@@ -272,6 +288,19 @@ function App() {
           ) : (
             <DialogContent {...props} {...dialog} />
           )}
+        </Sheet>
+      )}
+      {discard && (
+        <Sheet title="Discard changes?" close={() => setDiscard(false)}>
+          <div className="sheetBody">Your changes have not been saved.</div>
+          <div className="actions">
+            <button className="secondary" onClick={() => setDiscard(false)}>
+              Keep editing
+            </button>
+            <button className="destructive" onClick={close}>
+              Discard changes
+            </button>
+          </div>
         </Sheet>
       )}
       {toast && (

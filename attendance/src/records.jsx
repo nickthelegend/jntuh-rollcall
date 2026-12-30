@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import {
   Check,
   CheckCircle2,
@@ -9,11 +9,46 @@ import {
   Settings,
   ArrowRight,
   RefreshCw,
-  LogOut
+  LogOut,
+  CalendarCheck,
+  Mail,
+  Inbox,
+  MessageSquare,
+  Clock3
 } from 'lucide-react'
 import { stats, today, shift } from '../server/domain.js'
-import { fmt, stamp, pc, low, cap, SearchBox, Person, Empty, matches, Subjects, isMarked } from './common.jsx'
-const kinds = { threshold: 'Low attendance', weekly: 'Weekly summary', monthly: 'Monthly summary' }
+import {
+  AttendanceBar,
+  fmt,
+  stamp,
+  pc,
+  low,
+  cap,
+  SearchBox,
+  Person,
+  Empty,
+  matches,
+  Subjects,
+  isMarked
+} from './common.jsx'
+import { kinds, activityLabels, activityDetail } from './presentation.js'
+
+function useUnsaved(dirty, changed) {
+  useEffect(() => {
+    if (!changed) return
+    dirty.current = true
+    const warn = (event) => {
+      event.preventDefault()
+      event.returnValue = true
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => {
+      dirty.current = false
+      window.removeEventListener('beforeunload', warn)
+    }
+  }, [dirty, changed])
+}
+
 const channelNames = { email: 'Email', sms: 'SMS', whatsapp: 'WhatsApp' }
 const statusNames = {
   simulated: 'Simulated',
@@ -29,7 +64,12 @@ function Filter({ value, set, choices }) {
   return (
     <div className="filters">
       {Object.entries(choices).map(([key, label]) => (
-        <button key={key} className={key === value ? 'chosen' : ''} onClick={() => set(key)}>
+        <button
+          key={key}
+          aria-pressed={key === value}
+          className={key === value ? 'chosen' : ''}
+          onClick={() => set(key)}
+        >
           {label}
         </button>
       ))}
@@ -39,15 +79,17 @@ function Filter({ value, set, choices }) {
 function Chip({ children, type }) {
   return <span className={'chip ' + type}>{children}</span>
 }
-function NoticeStatus({ n }) {
+function NoticeStatus({ n, faculty }) {
+  if (!faculty)
+    return n.acknowledgedAt ? <Chip type="ok">Acknowledged</Chip> : <Chip type="pending">Pending</Chip>
   return (
     <Chip type={n.acknowledgedAt ? 'ok' : n.needsFollowUp ? 'warn' : ''}>
       {n.needsFollowUp && n.status !== 'unverified' ? 'Follow up' : statusNames[n.status]}
     </Chip>
   )
 }
-function List({ data, render, empty }) {
-  const [limit, extend] = useState(10)
+function List({ data, render, empty, initial = 10 }) {
+  const [limit, extend] = useState(initial)
   return (
     <>
       {data.slice(0, limit).map(render)}
@@ -60,15 +102,20 @@ function List({ data, render, empty }) {
     </>
   )
 }
-function PersonalHistory({ v, person }) {
+function PersonalHistory({ v, person, subject }) {
   const data = v.sessions
-    .filter((r) => r.marks[person.id] && !r.cancelled)
+    .filter((r) => r.marks[person.id] && !r.cancelled && (!subject || subject === r.subject))
     .sort((a, b) => (b.date + b.start).localeCompare(a.date + a.start))
   return (
     <div>
-      <h3>Recent classes</h3>
+      <div className="recentHeading">
+        <CalendarCheck />
+        <h3>Recent classes</h3>
+      </div>
+      {subject && <div className="selectedSubject">{subject}</div>}
       <List
         data={data}
+        initial={7}
         empty="No completed registers"
         render={(r) => (
           <div className="subject" key={r.id}>
@@ -88,14 +135,17 @@ function PersonalHistory({ v, person }) {
 export function Records(props) {
   const { v, section, tab, roster, faculty, notices, show, filter, below } = props
   const [q, setQ] = useState(''),
+    [subject, setSubject] = useState(''),
     [kind, setKind] = useState(filter || 'all')
   const isList = tab === 'students',
     isLog = tab === 'history',
     record = tab === 'record'
   const data = (kind === 'low' ? below : roster).filter((s) => matches(s, q))
+  const students = new Map(roster.map((person) => [person.id, person]))
   const inbox = notices.filter(
     (n) =>
-      kind === 'all' || (kind === 'ack' ? n.acknowledgedAt : faculty ? n.needsFollowUp : !n.acknowledgedAt)
+      (!faculty || matches(students.get(n.studentId), q)) &&
+      (kind === 'all' || (kind === 'ack' ? n.acknowledgedAt : faculty ? n.needsFollowUp : !n.acknowledgedAt))
   )
   return (
     <>
@@ -138,10 +188,10 @@ export function Records(props) {
       {record ? (
         <div className="board personal">
           <div className="panel inset">
-            <Subjects person={roster[0]} v={v} />
+            <Subjects person={roster[0]} v={v} selected={subject} select={setSubject} />
           </div>
           <div className="panel inset">
-            <PersonalHistory person={roster[0]} v={v} />
+            <PersonalHistory key={subject} person={roster[0]} v={v} subject={subject} />
           </div>
         </div>
       ) : (
@@ -180,28 +230,41 @@ export function Records(props) {
               empty="Changes to the register will appear here"
               render={(a, i) => (
                 <div className="log" key={i}>
-                  <div>
-                    <b>{cap(a.action)}</b>
-                    <small>
-                      {a.actor} · {stamp(a.at)}
-                    </small>
+                  <div className="row">
+                    <span className={'activityIcon ' + a.action}>
+                      {a.action === 'ack' ? (
+                        <CheckCircle2 />
+                      ) : a.action === 'notify' ? (
+                        <Mail />
+                      ) : a.action === 'followup' ? (
+                        <MessageSquare />
+                      ) : (
+                        <CalendarCheck />
+                      )}
+                    </span>
+                    <div>
+                      <b>{activityLabels[a.action] || cap(a.action)}</b>
+                      <small>{a.actor}</small>
+                    </div>
                   </div>
-                  <span>{a.detail}</span>
+                  <span>{activityDetail(a, v)}</span>
+                  <small>{stamp(a.at)}</small>
                 </div>
               )}
             />
           ) : (
             <>
-              <div className="split listTools">
+              <div className="split listTools noticeTools">
                 <Filter
                   value={kind}
                   set={setKind}
                   choices={{
                     all: 'All notices',
-                    pending: faculty ? 'Follow up' : 'Unread',
+                    pending: faculty ? 'Follow up' : 'Pending',
                     ack: 'Acknowledged'
                   }}
                 />
+                {faculty && <SearchBox q={q} setQ={setQ} />}
                 {faculty && (
                   <button className="link" onClick={() => show('policy')}>
                     <Settings />
@@ -209,19 +272,33 @@ export function Records(props) {
                   </button>
                 )}
               </div>
+              {inbox.length > 0 && (
+                <div className="report reportLabels" aria-hidden="true">
+                  <span>{faculty ? 'Student' : 'Report'}</span>
+                  <span>{faculty ? 'Report' : 'Attendance'}</span>
+                  <span>Channels</span>
+                  <span>Status</span>
+                </div>
+              )}
               <List
+                key={kind}
                 data={inbox}
-                empty="No notices in this view"
+                empty={q ? 'No notices for this student' : 'No notices in this view'}
                 render={(n) => {
-                  let person = roster.find((s) => s.id === n.studentId)
+                  const person = students.get(n.studentId)
                   return (
                     <button key={n.id} className="dataRow report" onClick={() => show('notice', n)}>
                       {faculty ? (
                         <Person person={person} />
                       ) : (
-                        <span>
-                          <strong>{kinds[n.kind]}</strong>
-                          <small>{fmt(n.createdAt)}</small>
+                        <span className="person">
+                          <span className={'avatar letter ' + (n.acknowledgedAt ? 'read' : '')}>
+                            {n.acknowledgedAt ? <CheckCircle2 /> : <Inbox />}
+                          </span>
+                          <span>
+                            <strong>{kinds[n.kind]}</strong>
+                            <small>{fmt(n.createdAt, { dateStyle: 'medium' })}</small>
+                          </span>
                         </span>
                       )}
                       <span className="muted">
@@ -233,7 +310,7 @@ export function Records(props) {
                       <span className="muted">
                         {n.channels.map((c) => channelNames[c]).join(' + ') || 'No verified contact'}
                       </span>
-                      <NoticeStatus n={n} />
+                      <NoticeStatus n={n} faculty={faculty} />
                       <ChevronRight />
                     </button>
                   )
@@ -247,7 +324,7 @@ export function Records(props) {
   )
 }
 
-function Register({ roster, item: r, submit, busy, show, close }) {
+function Register({ roster, item: r, submit, busy, close, dirty, section }) {
   const correction = isMarked(r)
   const people = roster.filter((s) =>
     correction ? Object.hasOwn(r.marks, s.id) : !s.enrolledAt || s.enrolledAt <= r.date
@@ -256,6 +333,8 @@ function Register({ roster, item: r, submit, busy, show, close }) {
     [q, setQ] = useState(''),
     [reason, setReason] = useState('')
   const missing = people.filter((s) => !marks[s.id])
+  const hasChanges = people.some((s) => marks[s.id] !== r.marks[s.id])
+  useUnsaved(dirty, hasChanges || !!reason.trim())
   function markRest() {
     set(Object.fromEntries(people.map((s) => [s.id, marks[s.id] || 'present'])))
   }
@@ -267,7 +346,7 @@ function Register({ roster, item: r, submit, busy, show, close }) {
           <div>
             <h3>{r.subject}</h3>
             <small>
-              {fmt(r.date)} · {r.start} – {r.end} · {r.room}
+              {section.name} · {fmt(r.date)} · {r.start} – {r.end} · {r.room}
             </small>
           </div>
           {people.length > 0 && (
@@ -284,6 +363,11 @@ function Register({ roster, item: r, submit, busy, show, close }) {
           </small>
         </div>
       </div>
+      {people.length > 0 && (
+        <div className="markTrack" aria-hidden="true">
+          <span style={{ width: 100 * (1 - missing.length / people.length) + '%' }} />
+        </div>
+      )}
       <div className="sheetBody register">
         {!people.length ? (
           <Empty>No students enrolled on this date</Empty>
@@ -320,18 +404,26 @@ function Register({ roster, item: r, submit, busy, show, close }) {
             maxLength="240"
           />
         ) : (
-          <small>
-            {Object.values(marks).filter((m) => m === 'absent').length} absent · {missing.length} unmarked
-          </small>
+          <div className="totals">
+            {options.map((mark) => {
+              const count = Object.values(marks).filter((m) => m === mark).length
+              return !count && mark !== 'present' && mark !== 'absent' ? null : (
+                <span key={mark} className={mark}>
+                  <b>{count}</b> {mark}
+                </span>
+              )
+            })}
+            {missing.length > 0 && (
+              <span>
+                <b>{missing.length}</b> unmarked
+              </span>
+            )}
+          </div>
         )}
         {people.length ? (
           <button
             className="primary"
-            disabled={
-              busy ||
-              !!missing.length ||
-              (correction && (!reason.trim() || people.every((s) => marks[s.id] === r.marks[s.id])))
-            }
+            disabled={busy || !!missing.length || (correction && (!reason.trim() || !hasChanges))}
             onClick={() =>
               submit(
                 'mark',
@@ -445,38 +537,55 @@ function Notify({ v, section, roster, item, submit, busy, demo }) {
   )
 }
 
-function Notice({ roster, item: n, faculty, submit, busy, show, demo }) {
+function Notice({ roster, item: n, faculty, submit, busy, dirty, demo }) {
   const s = roster.find((s) => s.id === n.studentId)
   const [note, setNote] = useState('')
+  useUnsaved(dirty, !!note.trim())
   return (
     <>
       <div className="sheetBody fields">
         <div className="split">
           <Person person={s} />
-          <NoticeStatus n={n} />
+          <NoticeStatus n={n} faculty={faculty} />
         </div>
-        <h3>{kinds[n.kind]}</h3>
-        <div>
-          {s.name} attended{' '}
-          <b>
-            {n.present} of {n.held}
-          </b>{' '}
-          classes ({pc(n.percent)}) {n.from ? 'from ' + fmt(n.from) : ''} through{' '}
-          {fmt(n.to, { dateStyle: 'medium' })}.
-          {n.kind === 'threshold' && <> The attendance threshold is {n.threshold}%.</>}
+        <div className="noticeBody">
+          <h3>{kinds[n.kind]}</h3>
+          <small>
+            {n.from ? fmt(n.from) + ' – ' : 'Through '}
+            {fmt(n.to, { dateStyle: 'medium' })}
+          </small>
+          <div className="metric">
+            <strong>{pc(n.percent)}</strong>
+            <span>
+              {n.present} of {n.held} classes attended
+            </span>
+          </div>
+          <AttendanceBar value={n.percent} threshold={n.threshold} />
+          <div className="split">
+            <small>{n.held - n.present} absent</small>
+            <small>{n.threshold}% target</small>
+          </div>
         </div>
-        <small>
-          Recorded {stamp(n.createdAt)} ·{' '}
-          {n.channels.map((c) => channelNames[c]).join(' + ') || 'Contact unverified'}
-        </small>
-        {demo && <div className="info">Sample notice. No external message was sent.</div>}
+        <div className="delivery">
+          <span>
+            <Clock3 />
+            {stamp(n.createdAt)}
+          </span>
+          <span>
+            <Mail />
+            {n.channels.map((c) => channelNames[c]).join(' + ') || 'Contact unverified'}
+          </span>
+        </div>
+        {demo && <small>Demo only. No external message was sent.</small>}
         {n.acknowledgedAt ? (
           <div className="row complete">
             <CheckCircle2 />
             Acknowledged {stamp(n.acknowledgedAt)}
           </div>
-        ) : (
+        ) : faculty ? (
           <small>Awaiting guardian acknowledgement</small>
+        ) : (
+          <div className="info">Confirming receipt tells faculty you saw this report.</div>
         )}
         {n.followup && (
           <div>

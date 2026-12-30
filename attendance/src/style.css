@@ -658,7 +658,9 @@ aside {
   .tools {
     gap: 0;
   }
-  .account span:not(.avatar) {
+}
+@media (min-width: 761px) and (max-width: 845px) {
+  nav a svg {
     display: none;
   }
 }
@@ -668,9 +670,6 @@ aside {
   }
   .workspace {
     padding-block: 16px 110px;
-  }
-  .account span:not(.avatar) {
-    display: block;
   }
   nav {
     position: fixed;
@@ -1405,5 +1404,440 @@ textarea {
   }
   .agenda > .split {
     flex-wrap: wrap;
+  }
+}
+
+/* The next register and the currently selected date share a blue accent. */
+.period.next {
+  background: #f1f6ff;
+  margin-inline: -12px;
+  padding-inline: 12px;
+  border-radius: 12px;
+  border-color: transparent;
+}
+.period.next + .period {
+  border-color: transparent;
+}
+.period.next .time strong {
+  color: var(--accent);
+}
+.period .unmarked {
+  font-size: 14px;
+  color: var(--muted);
+}
+.periodActions .chip {
+  font-weight: 580;
+}
+.markTrack {
+  flex-shrink: 0;
+  height: 4px;
+  background: #e8edf6;
+  position: relative;
+}
+.markTrack span {
+  display: block;
+  height: 100%;
+  background: #315bf5;
+}
+.totals {
+  display: flex;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  font-size: 14px;
+  color: var(--muted);
+}
+.totals .present {
+  color: #107653;
+}
+.totals .absent {
+  color: var(--red);
+}
+.totals b {
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+.save .primary {
+  flex-shrink: 0;
+}
+.pageTitle h1,
+.pageTitle > div,
+.person > span:last-child,
+.board.personal > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Attendance is measured against the same line in every subject. */
+.subjects {
+  container-type: inline-size;
+}
+.subjects .split {
+  margin-bottom: 0;
+}
+.attendanceSummary {
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--border);
+}
+.attendanceSummary h3 {
+  font-size: 19px;
+  margin-bottom: 0;
+}
+.attendanceSummary .target {
+  color: #274fbc;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.target svg {
+  width: 17px;
+  height: 17px;
+}
+.attendanceSummary .metric,
+.noticeBody .metric {
+  margin-block: 14px;
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.attendanceSummary .metric strong {
+  font-size: 44px;
+  font-weight: 680;
+}
+.attendanceBar {
+  height: 8px;
+  display: block;
+  position: relative;
+  border-radius: 6px;
+  background: #e9edf5;
+}
+.attendanceBar > span {
+  height: 100%;
+  display: block;
+  background: #2851e5;
+  border-radius: 6px;
+}
+.attendanceBar > i {
+  width: 2px;
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  background: #263851;
+  transform: translateX(-1px);
+  border-radius: 2px;
+}
+.advice {
+  font-size: 15px;
+  margin-top: 14px;
+  color: #385278;
+  font-weight: 520;
+}
+.subjectTitle {
+  min-height: 53px;
+  margin-top: 8px;
+}
+.subjectScore {
+  display: grid;
+  align-items: center;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1.6fr) minmax(90px, 1fr) 60px;
+  width: 100%;
+  padding-block: 13px;
+  font-size: 16px;
+  letter-spacing: -0.012em;
+  text-align: left;
+  font-weight: 560;
+}
+.subjectScore .subjectName {
+  overflow-wrap: anywhere;
+}
+.subjectScore + .subjectScore {
+  border-top: 1px solid var(--border);
+}
+.subjectScore b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.subjectScore .attendanceBar {
+  height: 6px;
+}
+.subjectScore .attendanceBar > span {
+  background: #20a57c;
+}
+.subjectScore .attendanceBar.warn > span {
+  background: #e5745c;
+}
+.subjectScore .attendanceBar > i {
+  width: 1.5px;
+  background: #637189;
+  top: -2px;
+  bottom: -2px;
+}
+.subjectScore small {
+  letter-spacing: 0;
+  margin-top: 2px;
+}
+button.subjectScore {
+  grid-template-columns: minmax(0, 1.6fr) minmax(90px, 1fr) 60px 16px;
+  width: calc(100% + 20px);
+  margin-inline: -10px;
+  padding-inline: 10px;
+}
+button.subjectScore svg {
+  width: 16px;
+  color: var(--muted);
+}
+button.subjectScore:hover,
+button.subjectScore[aria-pressed='true'] {
+  background: #f1f6ff;
+  border-color: transparent;
+  border-radius: 10px;
+}
+button.subjectScore[aria-pressed='true'] + button.subjectScore {
+  border-color: transparent;
+}
+button.subjectScore[aria-pressed='true'] .subjectName,
+button.subjectScore[aria-pressed='true'] svg {
+  color: var(--accent);
+}
+.recentHeading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.recentHeading svg {
+  color: var(--accent);
+}
+.recentHeading h3 {
+  margin: 0;
+  font-size: 18px;
+}
+.selectedSubject {
+  font-size: 15px;
+  color: var(--accent);
+  font-weight: 600;
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+@container (max-width: 465px) {
+  .attendanceSummary h3 {
+    font-size: 17px;
+  }
+  .attendanceSummary .target {
+    font-size: 13px;
+  }
+  .attendanceSummary .metric strong {
+    font-size: 36px;
+  }
+  .attendanceSummary .split {
+    flex-wrap: wrap;
+  }
+  .subjectScore,
+  button.subjectScore {
+    grid-template-columns: 1fr auto auto;
+    gap: 10px;
+  }
+  .subjectScore .attendanceBar {
+    grid-row: 2;
+    grid-column: 1/-1;
+    height: 5px;
+  }
+  div.subjectScore {
+    grid-template-columns: 1fr auto;
+  }
+  div.subjectScore b {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .subjectScore {
+    padding-block: 15px;
+  }
+}
+@container (max-width: 280px) {
+  .attendanceSummary .metric {
+    flex-direction: column;
+  }
+}
+.noticeTools {
+  flex-wrap: wrap;
+}
+.noticeTools .search {
+  margin-left: auto;
+}
+.reportLabels {
+  display: grid;
+  gap: 12px;
+  padding-inline: 6px;
+  font-size: 14px;
+  font-weight: 550;
+  min-height: 0;
+  color: var(--muted);
+  padding-block: 12px;
+  border-top: 0;
+}
+.letter.read {
+  color: #137058;
+  background: #e1f6ed;
+}
+.letter svg {
+  width: 20px;
+  height: 20px;
+}
+.chip.pending {
+  color: #1f48bd;
+  background: #e8f0ff;
+}
+.noticeBody {
+  padding-block: 18px;
+  border-block: 1px solid var(--border);
+}
+.noticeBody h3 {
+  font-size: 20px;
+}
+.noticeBody .split {
+  margin-top: 10px;
+}
+.delivery {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.delivery span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.delivery svg {
+  width: 16px;
+  height: 16px;
+}
+.log {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr) auto;
+  gap: 24px;
+}
+.log > small {
+  margin-top: 0;
+}
+.activityIcon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  background: var(--tint);
+  color: #2b56db;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.activityIcon.ack {
+  background: #e0f6ee;
+  color: #13765a;
+}
+.activityIcon.notify {
+  background: #f0e9fc;
+  color: #683eb4;
+}
+@media (max-width: 845px) {
+  .noticeTools .search {
+    order: 3;
+    flex-basis: 100%;
+    max-width: none;
+  }
+  .reportLabels {
+    grid-template-columns: 1.4fr 1fr 0.85fr 20px;
+  }
+  .reportLabels span:nth-child(3) {
+    display: none;
+  }
+}
+@media (max-width: 740px) {
+  .reportLabels {
+    display: none;
+  }
+  .log {
+    position: relative;
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .log > small {
+    padding-left: 52px;
+  }
+  .log > span {
+    padding-left: 52px;
+  }
+  .save .totals {
+    gap: 3px 10px;
+  }
+  .save .totals b {
+    font-size: 15px;
+  }
+  .save .primary {
+    flex-grow: 1;
+  }
+  .period.next {
+    margin-inline: -8px;
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 590px) {
+  .noticeTools {
+    gap: 8px;
+  }
+  .noticeTools .filters {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .noticeTools .search {
+    order: initial;
+    flex: 1;
+    min-width: 0;
+  }
+  .noticeTools .filters button {
+    padding-inline: 4px;
+    flex: 1 0 auto;
+  }
+  .noticeTools .link {
+    min-width: 44px;
+  }
+  .registerTop .listTools small {
+    font-size: 14px;
+  }
+  .registerTop .listTools .search {
+    margin-top: 5px;
+  }
+  .save .totals {
+    width: 100%;
+    justify-content: center;
+  }
+  .sheetBody.fields {
+    gap: 14px;
+  }
+  .noticeBody .metric {
+    margin-block: 10px;
+  }
+  .noticeBody .metric strong {
+    font-size: 34px;
+  }
+  .delivery {
+    gap: 10px;
+  }
+  .activityIcon {
+    width: 36px;
+    height: 36px;
+  }
+  .log > span,
+  .log > small {
+    padding-left: 48px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .markTrack span,
+  .attendanceBar > span {
+    transition: width 0.28s cubic-bezier(0.2, 0.85, 0.25, 1);
   }
 }

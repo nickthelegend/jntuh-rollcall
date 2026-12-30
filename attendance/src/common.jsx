@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useRef, useId } from 'react'
 import {
   X,
   Check,
@@ -10,8 +10,10 @@ import {
   Users,
   GraduationCap,
   Plus,
+  Target,
   AlertCircle
 } from 'lucide-react'
+import { targetAdvice } from './presentation.js'
 import { today, shift, stats } from '../server/domain.js'
 
 export const fmt = (str, options = { day: 'numeric', month: 'short' }) =>
@@ -101,6 +103,7 @@ export function Banner({ error, clear }) {
 }
 export function Sheet({ title, close, children, wide, error, clear, busy }) {
   const ref = useRef()
+  const titleId = useId()
   useEffect(() => {
     let d = ref.current
     d.showModal()
@@ -114,10 +117,10 @@ export function Sheet({ title, close, children, wide, error, clear, busy }) {
         e.preventDefault()
         if (!busy) close()
       }}
-      aria-labelledby="sheetTitle"
+      aria-labelledby={titleId}
     >
       <div className="sheetTitle">
-        <h2 id="sheetTitle">{title}</h2>
+        <h2 id={titleId}>{title}</h2>
         <IconBtn title="Close" disabled={busy} onClick={close}>
           <X />
         </IconBtn>
@@ -243,30 +246,79 @@ export function PickDate({ date, setDate }) {
     </div>
   )
 }
-export function Subjects({ v, person }) {
+export function AttendanceBar({ value, threshold, warn = false }) {
+  return (
+    <span className={'attendanceBar' + (warn ? ' warn' : '')} aria-hidden="true">
+      <span style={{ width: value + '%' }} />
+      <i style={{ left: threshold + '%' }} />
+    </span>
+  )
+}
+
+export function Subjects({ v, person, selected, select }) {
   const names = [
     ...new Set(
       [...v.timetable, ...v.sessions].filter((s) => s.sectionId === person.sectionId).map((s) => s.subject)
     )
   ]
   const overall = stats(v, person.id)
+  const { threshold } = v.policy
   return (
     <section className="subjects">
-      <div className="split">
-        <h3>Overall attendance</h3>
-        <b>{pc(overall.percent)}</b>
+      <div className="attendanceSummary">
+        <div className="split">
+          <h3>Overall attendance</h3>
+          <span className="target">
+            <Target />
+            {threshold}% target
+          </span>
+        </div>
+        <div className="metric">
+          <strong>{pc(overall.percent)}</strong>
+          <span>
+            {overall.present} of {overall.held} classes attended
+          </span>
+        </div>
+        {!!overall.held && <AttendanceBar value={overall.percent} threshold={threshold} />}
+        <div className="advice">{targetAdvice(overall, threshold)}</div>
+      </div>
+      <div className="split subjectTitle">
+        <h3>By subject</h3>
+        {select && selected && (
+          <button className="link" onClick={() => select('')}>
+            All subjects
+          </button>
+        )}
       </div>
       {names.map((name) => {
-        let s = stats(v, person.id, name)
-        return (
-          <div className="subject" key={name}>
-            <div>
+        const s = stats(v, person.id, name)
+        const below = low(s, threshold)
+        const content = (
+          <>
+            <span className="subjectName">
               {name}
               <small>
                 {s.present} of {s.held} attended
               </small>
-            </div>
-            <b className={low(s, v.policy.threshold) ? 'danger' : ''}>{pc(s.percent)}</b>
+            </span>
+            {s.held > 0 ? <AttendanceBar value={s.percent} threshold={threshold} warn={below} /> : <span />}
+            <b className={below ? 'danger' : ''}>{pc(s.percent)}</b>
+          </>
+        )
+        return select ? (
+          <button
+            className="subjectScore"
+            key={name}
+            aria-pressed={selected === name}
+            title={'Filter recent classes by ' + name}
+            onClick={() => select(selected === name ? '' : name)}
+          >
+            {content}
+            <ChevronRight />
+          </button>
+        ) : (
+          <div className="subjectScore" key={name}>
+            {content}
           </div>
         )
       })}

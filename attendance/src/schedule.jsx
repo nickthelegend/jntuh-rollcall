@@ -164,7 +164,8 @@ export function Agenda(props) {
   const rows = schedule(v, section.id, date)
   const next = rows.find((r) => !r.cancelled && !isMarked(r))
   const faculty = v.user.role === 'faculty'
-  const canMark = (r) => faculty && !r.cancelled && date <= today()
+  const started = (r) => Date.parse(date + 'T' + r.start + ':00+05:30') <= Date.now()
+  const canMark = (r) => faculty && !r.cancelled && (v.mode === 'campus' ? started(r) : date <= today())
   return (
     <div className="board">
       <section className="panel agenda">
@@ -229,9 +230,9 @@ export function Agenda(props) {
                       <small>Upcoming</small>
                     )
                   ) : (
-                    <strong className={mine === 'absent' ? 'danger' : 'complete'}>
-                      {mine ? cap(mine) : 'Scheduled'}
-                    </strong>
+                    <span className={mine ? 'chip ' + (mine === 'absent' ? 'warn' : 'ok') : 'unmarked'}>
+                      {mine ? cap(mine) : started(r) ? 'Unmarked' : 'Scheduled'}
+                    </span>
                   )}
                   {faculty && (
                     <IconBtn title={'Options for ' + r.subject} onClick={() => show('period', r)}>
