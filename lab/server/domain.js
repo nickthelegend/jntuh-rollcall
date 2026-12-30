@@ -173,7 +173,8 @@ export function mutate(store, ctx, action, data, outputs) {
       ...(kind === 'practice' ? { problemIds: pool } : {}),
       problemId, kind, section, opensAt: iso(start), dueAt: iso(end) }
     store.assignments.unshift(a)
-    return { assignments: [a] }
+    // Return the persisted ID, including when a practice series is projected as dated items.
+    return { assignments: [a], result: { postedId: a.id } }
   }
   let next
   if (action === 'comment') {
@@ -203,7 +204,11 @@ export function mutate(store, ctx, action, data, outputs) {
     }
     if (['run', 'submit', 'save'].includes(action)) {
       next.code = str(data.code ?? attempt.code, 'code', 32000, action === 'save')
+      if (action === 'save' && attempt.runs.length && next.code !== attempt.code) {
+        next.changedSinceRun = true
+      }
       if (action === 'run' || action === 'submit') {
+        next.changedSinceRun = false
         const result = grade(outputs, problem.tests, at, mode === 'campus')
         next.runs = [...attempt.runs, result].slice(-25)
       }

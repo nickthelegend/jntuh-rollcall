@@ -45,6 +45,33 @@ test('practice rotates within a course at IST midnight while preserving earlier 
   assert.throws(() => mutate(store,later,'save',data),/deadline/)
 })
 
+test('a practice receipt identifies its dated assignment even after another post', () => {
+  const {store,coordinator} = setup()
+  const data = {...store.assignments[1], problemId:'brackets', problemIds:['brackets','reverse']}
+  const {result} = mutate(store,coordinator,'post',data)
+  mutate(store,coordinator,'post',store.assignments[2])
+  const item = view(store,coordinator).assignments.find(a => a.id.startsWith(result.postedId + '@'))
+  assert.equal(item.problemId,'brackets')
+})
+
+test('editing a tested draft invalidates its score in the faculty view until retested', () => {
+  const {store,student,faculty} = setup()
+  const work = {assignmentId:'lab-brackets',code:store.attempts[0].code}
+  const outputs = store.problems[0].tests.map(t => ({actual:t.expected}))
+  const changed = () => view(store,faculty).attempts.find(t => t.studentId === student.me.id).changedSinceRun
+  mutate(store,student,'run',work,outputs)
+  assert.equal(changed(),false)
+  mutate(store,student,'save',work)
+  assert.equal(changed(),false)
+  const revised = {...work,code:work.code+'\n// Solution'}
+  mutate(store,student,'save',revised)
+  assert.equal(changed(),true)
+  mutate(store,student,'event',{...revised,type:'paste'})
+  assert.equal(changed(),true)
+  mutate(store,student,'submit',revised,outputs)
+  assert.equal(changed(),false)
+})
+
 test('import validates the whole set. Exams require separate unpublished questions', () => {
   const {store,faculty} = setup()
   const count = store.problems.length

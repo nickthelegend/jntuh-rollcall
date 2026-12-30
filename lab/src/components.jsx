@@ -9,6 +9,8 @@ export const format = date => new Date(date).toLocaleString('en-IN', {
 export const initials = name => name.split(' ').slice(-2).map(s => s[0]).join('')
 export const find = (items, id) => items.find(item => item.id === id)
 export const submitted = attempt => attempt?.status === 'submitted'
+// Historical attempts do not always record whether the last save changed the code.
+export const needsRun = attempt => !!attempt?.runs.length && !submitted(attempt) && attempt.changedSinceRun !== false
 export const remaining = item => Math.ceil((Date.parse(item.dueAt) - Date.now()) / 1000)
 export const future = item => Date.parse(item.opensAt) > Date.now()
 export const status = (item, attempt) => submitted(attempt) ? 'Submitted' :
@@ -64,8 +66,9 @@ export function Header({ state, navigate, page, changeRole, disabled }) {
         <span className="muted">JNTUH · {me.section}</span>
         {state.mode === 'demo' ? <>
           <span className="notice">Demo only. Use fictional data.</span>
-          {['student', 'faculty', 'coordinator'].map(role =>
-            <button key={role} onClick={() => { setOpen(false); if (me.role !== role) changeRole(role) }}>{role}{role === me.role && <Check />}</button>)}
+          {[['student', CodeXml], ['faculty', Monitor], ['coordinator', GraduationCap]].map(([role, Icon]) =>
+            <button key={role} aria-current={role === me.role ? 'true' : undefined}
+              onClick={() => { setOpen(false); if (me.role !== role) changeRole(role) }}><Icon/>{role}{role === me.role && <Check />}</button>)}
         </> : <button onClick={() => changeRole(null)}><LogOut /> Sign out</button>}
       </div>}
     </div>
@@ -86,7 +89,10 @@ export function Comments({ attempt, state, act }) {
   return <div className="comments">
     {!attempt?.comments.length && <span className="muted">No feedback yet.</span>}
     {attempt?.comments.map(({ authorId, at, text }, index) =>
-      <article key={index}><div className="row"><strong>{find(state.users, authorId)?.name || 'Instructor'}</strong><time>{format(at)}</time></div><p>{text}</p></article>)}
+      <article key={index} className={authorId === state.me.id ? 'mine' : ''}>
+        <div className="row"><strong>{find(state.users, authorId)?.name || 'Instructor'}</strong><time>{format(at)}</time></div>
+        <p>{text}</p>
+      </article>)}
     {item?.kind === 'exam' && remaining(item) > 0 ? <span className="muted">Comments open after the exam closes.</span> : attempt ? <form onSubmit={reply}><textarea maxLength={1000} rows={3} value={text} onChange={e => setText(e.target.value)}
       aria-label="Comment" placeholder="Write a comment…" required/>
       <button className="primary" disabled={!text.trim() || sending}>Send <ArrowRight /></button></form> : <span>Start the assignment to comment.</span>}

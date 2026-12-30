@@ -64,7 +64,7 @@ export function seed(now = Date.now()) {
     return { id: 'lab-brackets:' + studentId, studentId, assignmentId: 'lab-brackets', code,
       status: done ? 'submitted' : 'started', updatedAt: at, ...(done ? {submittedAt: at} : {}),
       comments: i === 0 ? [{ authorId: 'faculty', text: 'Good use of an early return for unmatched pairs.', at: instant(-1) }] : [],
-      runs, events }
+      runs, changedSinceRun: false, events }
   })
   return { users, assignments, attempts, problems: structuredClone(problems) }
 }

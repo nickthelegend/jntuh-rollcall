@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, BookMarked, CalendarClock, CalendarDays, ChevronRight, CircleCheck, FileUp,
-  FilePlus2, Layers, Minus, Plus, Repeat2, Search, ShieldCheck } from 'lucide-react'
+  FilePlus2, Layers, Minus, Plus, Repeat2, Search, ShieldCheck, Users, X } from 'lucide-react'
 import { sections } from '../server/client'
 import { Dialog, IconButton, find, format, kinds, languages, status, submitted } from './components'
 
@@ -13,7 +13,28 @@ export function SearchBox({ value, onChange, placeholder = 'Search' }) {
     onChange={e => onChange(e.target.value)} placeholder={placeholder}/></label>
 }
 
-function Post({ state, act, close, problem, notify }) {
+function Receipt({ item, dismiss, navigate }) {
+  const receipt = useRef(null)
+  useEffect(() => {
+    // Posting from a row deep in the bank restores scroll to that row on dialog close.
+    if (item) {
+      window.scrollTo(0, 0)
+      receipt.current?.focus({ preventScroll: true })
+    }
+  }, [item])
+  if (!item) return null
+  return <div className="post-receipt" ref={receipt} tabIndex={-1}>
+    <CircleCheck/>
+    <div role="status"><strong>Assignment posted.</strong><small>{item.title} · {item.section}</small></div>
+    <button onClick={() => navigate('monitor', item.id)}>View assignment <ArrowRight/></button>
+    <IconButton title="Dismiss" onClick={dismiss}><X/></IconButton>
+  </div>
+}
+
+function Post({ state, act, close, problem, posted }) {
+  const [section, setSection] = useState(state.me.section)
+  const students = state.users.filter(u => u.role === 'student' && u.section === section).length
+  const [confirmed, confirmEmpty] = useState(false)
   const [selected, setSelected] = useState(problem?.id || state.problems[0].id)
   const [kind, setKind] = useState('lab')
   const [extra, setExtra] = useState([])
@@ -25,13 +46,15 @@ function Post({ state, act, close, problem, notify }) {
   async function post(e) {
     e.preventDefault()
     const data = Object.fromEntries(new FormData(e.currentTarget))
+    if (!students && !confirmed) return
     setPending(true)
     const next = await act('post', { ...data, opensAt: instant(data.opensAt), dueAt: instant(data.dueAt),
       problemId: selected, kind, ...(kind === 'practice' && { problemIds:[selected, ...extra] }) })
     setPending(false)
     if (next) {
       close()
-      notify('Assignment posted.')
+      const id = next.result?.postedId
+      posted(next.assignments.find(a => a.id === id || a.id.startsWith(id + '@')) ?? next.assignments[0])
     }
   }
   return <Dialog title="New assignment" close={close} wide>
@@ -40,10 +63,18 @@ function Post({ state, act, close, problem, notify }) {
         <label>Type<select aria-label="Type" value={kind} onChange={e => setKind(e.target.value)}>
           <option value="lab">Regular lab</option><option value="practice">Daily practice</option><option value="exam">External exam</option>
         </select></label>
-        <label>Section<select name="section" defaultValue={state.me.section}>
+        <label>Section<select name="section" value={section} onChange={e => {
+          setSection(e.target.value)
+          confirmEmpty(false)
+        }}>
           {(state.me.role === 'coordinator' ? sections : [state.me.section]).map(x => <option key={x}>{x}</option>)}
         </select></label>
       </div>
+      <div className={'audience' + (students ? '' : ' warn')} aria-live="polite">
+        <Users/>{students ? students + (students === 1 ? ' student' : ' students') + ' in ' + section : 'No students enrolled in ' + section}
+      </div>
+      {!students && <label className="check"><input type="checkbox" checked={confirmed} required
+        onChange={e => confirmEmpty(e.target.checked)}/>Post before students enrol</label>}
       <label>Problem<select value={selected} onChange={e => { setSelected(e.target.value); setExtra([]) }}>
         {state.problems.map(p => <option key={p.id} value={p.id}>{p.title} · {p.course}</option>)}
       </select></label>
@@ -63,13 +94,14 @@ function Post({ state, act, close, problem, notify }) {
         <label>Opens (IST)<input name="opensAt" type="datetime-local" required defaultValue={starts}/></label>
         <label>Due (IST)<input name="dueAt" type="datetime-local" required defaultValue={ends}/></label>
       </div>
-      <div className="end"><button className="primary" disabled={pending}>{pending ? 'Posting…' : 'Post assignment'} <ArrowRight/></button></div>
+      <div className="end"><button className="primary" disabled={pending || (!students && !confirmed)}>{pending ? 'Posting…' : 'Post assignment'} <ArrowRight/></button></div>
     </form>
   </Dialog>
 }
 
 export function Assignments({ state, act, navigate, notify }) {
   const [posting, setPosting] = useState(false)
+  const [published, posted] = useState(null)
   const [filter, setFilter] = useState('')
   const [search, setSearch] = useState('')
   const items = state.assignments.filter(item => (!filter || item.kind === filter) &&
@@ -82,6 +114,7 @@ export function Assignments({ state, act, navigate, notify }) {
         state.problems.length ? <button className="primary" onClick={() => setPosting(true)}><Plus/>New assignment</button> :
           <button className="primary" onClick={() => navigate('bank')}>Add problems</button>}
     </div>
+    <Receipt item={published} dismiss={() => posted(null)} navigate={navigate}/>
     <div className="tools">
       <div className="filters">{[['', 'All'], ['lab', 'Labs'], ['practice', 'Daily practice'], ['exam', 'Exams']].map(([key, name]) =>
         <button key={key} aria-pressed={key === filter} onClick={() => setFilter(key)}>{name}</button>)}</div>
@@ -106,7 +139,7 @@ export function Assignments({ state, act, navigate, notify }) {
       {!items.length && <p className="blank">{search || filter ? 'No matching assignments.' : 'No assignments posted yet.'}</p>}
     </div>
     {!!items.length && <small className="foot"><CalendarDays/>All times in IST</small>}
-    {posting && <Post {...{ state, act, notify }} close={() => setPosting(false)}/>}
+    {posting && <Post {...{ state, act, posted }} close={() => setPosting(false)}/>}
   </main>
 }
 
@@ -228,7 +261,8 @@ function Import({ state, act, close, notify }) {
   </Dialog>
 }
 
-export function Bank({ state, act, notify }) {
+export function Bank({ state, act, notify, navigate }) {
+  const [published, posted] = useState(null)
   const [search, setSearch] = useState('')
   const [course, setCourse] = useState('')
   const [dialog, setDialog] = useState('')
@@ -241,6 +275,7 @@ export function Bank({ state, act, notify }) {
       <button className="secondary" onClick={() => setDialog('import')}><FileUp/>Import</button>
       <button className="primary" onClick={() => setDialog('new')}><FilePlus2/>New problem</button>
     </div></div>
+    <Receipt item={published} dismiss={() => posted(null)} navigate={navigate}/>
     <div className="tools">
       <select aria-label="Course" value={course} onChange={e => setCourse(e.target.value)}>
         <option value="">All courses</option>{[...new Set(state.problems.map(p => p.course))].map(c => <option key={c}>{c}</option>)}
@@ -257,7 +292,7 @@ export function Bank({ state, act, notify }) {
     </div>
     {dialog === 'new' && <AddProblem {...props}/>}
     {dialog === 'import' && <Import {...props}/>}
-    {dialog === 'post' && <Post {...props} problem={selected}/>}
+    {dialog === 'post' && <Post {...props} problem={selected} posted={posted}/>}
     {dialog === 'view' && <Dialog title={selected.title} wide close={props.close}>
       <small>{selected.course} · {languages[selected.language]}</small>
       <p className="statement">{selected.description}</p><pre>{selected.starterCode}</pre>

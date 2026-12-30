@@ -87,7 +87,7 @@ function App() {
       <Header state={state} page={section} navigate={navigate} disabled={locked} changeRole={changeRole}/>
       {failed && <button className="offline" onClick={() => act('state')}>Connection lost. Retry</button>}
       {section === 'assignments' && <Assignments {...{ state, act, navigate, notify }}/>}
-      {section === 'bank' && !student && <Bank {...{ state, act, notify }}/>}
+      {section === 'bank' && !student && <Bank {...{ state, act, navigate, notify }}/>}
       {section === 'monitor' && !student && <Monitor {...{ state, item, problem, act, navigate, failed }}/>}
       {section === 'workspace' && student && (item && problem ?
         <Workspace key={state.me.id + item.id} {...{ item, problem, attempt, state, act, notify, setLocked, beforeLeave, navigate }}/>

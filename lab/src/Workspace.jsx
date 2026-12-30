@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { ArrowUpRight, BookOpen, Check, CircleCheck, CircleX, Clock3, CloudCheck, CodeXml, FileText, History,
   Maximize, MessageSquareText, Minimize, Play, RotateCcw, ShieldCheck, SquareTerminal, TestTubes, Timer, TriangleAlert } from 'lucide-react'
-import { Comments, Dialog, Empty, IconButton, format, future, languages, remaining, submitted } from './components'
+import { Comments, Dialog, Empty, IconButton, format, future, languages, remaining, submitted, needsRun } from './components'
 import Editor from './Editor'
 import { useActivity } from './activity'
 
@@ -29,7 +29,7 @@ function Problem({ problem, item, attempt, state, act, panel, setPanel }) {
     <div className="tabs problem-tabs">
       {[['Problem', FileText], ['Feedback', MessageSquareText], ['History', History]].map(([name, Icon]) =>
         <button key={name} aria-pressed={panel === name} onClick={() => setPanel(name)}><Icon/>{name}
-          {name === 'Feedback' && attempt?.comments.length > 0 && <span className="dot" />}</button>)}
+          {name === 'Feedback' && attempt?.comments.length > 0 && <span aria-hidden className="message-count">{attempt.comments.length}</span>}</button>)}
     </div>
     <div className="scroll" key={panel}>
       {panel === 'Problem' ? <article className="prompt">
@@ -69,22 +69,26 @@ function Cases({ problem, attempt, showResults, setShowResults, busy, stale }) {
     <div className="tabs">
       <button onClick={() => setShowResults(false)} aria-pressed={!showResults}><TestTubes />Test cases</button>
       <button onClick={() => setShowResults(true)} aria-pressed={showResults}><SquareTerminal />Output</button>
-      {run && <span className={run.passed === run.total ? 'success' : 'danger'}>{run.passed}/{run.total} passed</span>}
+      {run && <span aria-live="polite" className={'score ' + (stale ? 'warn' : run.passed === run.total ? 'success' : 'danger')}>
+        {stale ? <><RotateCcw/>Rerun needed</> : <>{run.passed === run.total ? <CircleCheck/> : <CircleX/>}{run.passed}/{run.total} passed</>}
+      </span>}
     </div>
     <div className="scroll">
-      {busy === 'run' ? <span role="status">Running tests…</span> :
+      {['run', 'submit'].includes(busy) ? <span role="status">{busy === 'run' ? 'Running tests…' : 'Checking submission…'}</span> :
         showResults && !result ? <span className="muted">Run your code to view output.</span> :
         <>
-          {run && <div className="run-meta">{stale ? 'Previous run · ' : ''}{run.verified ? 'Server verified' : 'Local demo run'}</div>}
+          {run && <div className="run-meta">
+            {stale ? 'Code changed. Showing earlier results.' : run.verified ? 'Server verified' : 'Local demo run'}
+          </div>}
           {run?.error && <pre className="danger">{run.error}</pre>}
-          <div className="case-buttons">
-            {problem.tests.map((_, idx) => <button key={idx} aria-pressed={i === idx} onClick={() => setIndex(idx)}>
+          <div className={'case-buttons' + (stale ? ' old' : '')}>
+            {problem.tests.map((_, idx) => <button key={idx} className={run && !stale ? run.cases[idx]?.passed ? 'passed' : 'failed' : ''} aria-pressed={i === idx} onClick={() => setIndex(idx)}>
               {run?.cases?.[idx] && (run.cases[idx].passed ? <CircleCheck className="success" /> : <CircleX className="danger" />)}
               Case {idx + 1}</button>)}
           </div>
           {test && <div className="results">
             <div>Input<pre>{test.input || '""'}</pre></div><div>Expected<pre>{test.expected || '""'}</pre></div>
-            {run && <div>Actual<pre className={test.passed ? 'success' : 'danger'}>{test.actual ?? 'No output'}</pre></div>}
+            {run && <div>Actual<pre className={stale ? 'muted' : test.passed ? 'success' : 'danger'}>{test.actual === '' ? '""' : test.actual ?? 'No output'}</pre></div>}
           </div>}
         </>}
     </div>
@@ -112,7 +116,7 @@ export default function Workspace({ item, problem, attempt, state, act, notify, 
   const [panel, setPanel] = useState('Problem')
   const [full, setFull] = useState(false)
   const [results, setResults] = useState(done)
-  const [stale, setStale] = useState(!!attempt?.runs.length && !done)
+  const [stale, setStale] = useState(needsRun(attempt))
   const wantsStart = exam && !accepted && !done
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
@@ -130,9 +134,12 @@ export default function Workspace({ item, problem, attempt, state, act, notify, 
     } else if (attempt && !dirty && !pending.current && !busy && attempt.code !== saved) {
       setCode(attempt.code)
       setSaved(attempt.code)
-      setStale(true)
+      setStale(needsRun(attempt))
     }
   }, [attempt?.code, done, problem.locked])
+  useEffect(() => {
+    if (!dirty && !busy) setStale(needsRun(attempt))
+  }, [attempt?.changedSinceRun, attempt?.runs.at(-1)?.at, dirty, busy])
 
   const timer = useRef(null)
   const record = (type, detail) => act('event', { assignmentId, type, detail })
@@ -222,7 +229,7 @@ export default function Workspace({ item, problem, attempt, state, act, notify, 
           onClick={() => {
             if (['Problem','Feedback','History'].includes(x)) { setPanel(x); setMobile('Problem') }
             else setMobile(x)
-          }}>{x}</button>)}
+          }}>{x}{x === 'Feedback' && attempt?.comments.length > 0 && <span aria-hidden className="dot"/>}</button>)}
     </nav>
     <div className="panes">
       <Problem {...{ problem, item, attempt, state, act, panel, setPanel }}/>

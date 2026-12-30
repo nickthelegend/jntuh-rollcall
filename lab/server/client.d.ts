@@ -18,13 +18,13 @@ export interface Result {
 export interface Attempt {
   id: string; studentId: string; assignmentId: string; code: string;
   status: 'started' | 'submitted'; updatedAt: string; submittedAt?: string;
-  runs: Result[]; events: { type: string; at: string; detail: string }[];
+  changedSinceRun?: boolean; runs: Result[]; events: { type: string; at: string; detail: string }[];
   comments: { authorId: string; text: string; at: string }[];
 }
 export interface State {
   mode: 'demo' | 'campus'; examReady: boolean; me: User | null;
   users: User[]; problems: Problem[]; assignments: Assignment[];
-  attempts: Attempt[]; result?: Result;
+  attempts: Attempt[]; result?: Result | { postedId: string };
 }
 export function api(action: 'state' | 'login' | 'logout' | 'post' | 'import' | 'start' |
   'save' | 'run' | 'submit' | 'event' | 'comment', payload?: Record<string, unknown>): Promise<State>;
