@@ -1,6 +1,6 @@
 # Demonstration walkthrough
 
-These screenshots show the Vercel demos with synthetic records at 1440 and 390 CSS pixels. Each link opens a full-resolution image. The account switcher works within one browser profile. A second device gets a separate set of sample records.
+These screenshots show the browser demos with synthetic records at 1440 and 390 CSS pixels. Each link opens a full-resolution image. The account switcher works within one browser profile. A second device gets a separate set of sample records.
 
 ## Rollcall
 
@@ -34,20 +34,19 @@ These screenshots show the Vercel demos with synthetic records at 1440 and 390 C
 | Import sample exercises | [Desktop](screens/import-1440.png) | [Mobile](screens/import-390.png) |
 | Schedule practice as a coordinator | [Desktop](screens/post-1440.png) | [Mobile](screens/post-390.png) |
 
-## Interface review
+## Problems found and fixed
 
-Both applications open on their primary working screen. They are new projects with no previous campus UI. No existing features or screens were removed. The following scores are design judgements for the main screens, separate from functional tests.
-
-| Surface | Initial review | Final review | Change |
-| --- | --- | --- | --- |
-| Rollcall schedule | 8/10 | 9/10 | Moved week navigation above the date strip on phones. Enlarged secondary attendance targets. |
-| Labbench workspace | 8/10 | 9/10 | Combined duplicate mobile tabs and kept code and tests in distinct views. |
-| Labbench monitor | 7/10 | 9/10 | Wrapped status filters and checked each button for overflow. |
-
-On small screens, long assignment names can still truncate in the monitor selector. Use the assignment list to read the full title. The independent visual review cleared the updated monitor. The browser journeys also check for JavaScript errors and page overflow.
+| Workflow | What went wrong | What to check |
+| --- | --- | --- |
+| Rollcall register | Escape could discard unsaved attendance. | Change one mark, press Escape and choose **Keep editing**. The mark remains selected. The same protection applies to follow-up notes. |
+| Guardian inbox | Recent notices could appear below older ones. Faculty saw a technical ID in the activity log. | Open the newest pending notice, acknowledge it, then switch to faculty and open **Activity**. The student, section and report are visible. |
+| Student attendance | A percentage alone left students to work out how to reach the attendance target. | Open **Attendance** after marking Aarav absent. With 47 of 71 classes attended, attending the next 25 would bring him to 72 of 96, or 75%. This assumes enough classes remain. Choose a subject to filter the history. |
+| Labbench workspace | Editing a solution could leave the last passing result on display. | Edit after running. Students see **Rerun needed**. Faculty see **Code changed** after the edit saves. Run again to update the result. |
+| Lab monitor | Overdue drafts still looked active. | A closed task distinguishes submitted work, unsubmitted drafts and missing attempts. The assignment name wraps on small screens. |
+| Coordinator posting | An empty section was easy to select by mistake. A posting confirmation could appear above the visible part of the list. | An unpopulated section requires confirmation. Post to CSE Regular from the bottom of the problem bank. **View assignment** is immediately visible and opens that assignment in the monitor. |
 
 ## Verification scope
 
-The test run used a clean checkout, npm installation, production builds and the Node adapter with MongoDB on loopback. All 14 attendance and 13 lab tests passed. The two browser journeys also passed against the public Vercel demos at both widths. No real communications were sent. The campus grading transport, provider responses and exam client headers were simulated. University hardware, live provider delivery, supervision and full-cohort load still require a campus trial.
+All 17 attendance and 15 lab tests passed, including integration checks against a local MongoDB instance. Both production builds and local browser journeys passed. The two browser journeys also passed against the public Vercel demos at both widths. No real communications were sent. The campus grading transport, provider responses and exam client headers were simulated. University hardware, live provider delivery, supervision and full-cohort load still require a campus trial.
 
 Run the [verification commands](../README.md#verification) to reproduce the checks.
