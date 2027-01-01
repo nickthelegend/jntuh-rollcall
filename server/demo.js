@@ -1,4 +1,5 @@
-import { blank, check, project, mutate, queue, shift, today } from './domain.js'
+import { verifiedContact } from './contacts.js'
+import { blank, check, field, isEnrolled, project, mutate, queue, shift, today } from './domain.js'
 
 const names = ['Aarav', 'Ananya', 'Arjun', 'Bhavana', 'Charan', 'Deepika', 'Farhan', 'Gayatri', 'Harsha',
   'Ishika', 'Karthik', 'Lavanya', 'Manoj', 'Meghana', 'Nikhil', 'Pooja', 'Pranav', 'Riya', 'Rohit', 'Sai',
@@ -62,23 +63,121 @@ export function seed(now = Date.now()) {
       latest.acknowledgedAt = new Date(now - 4 * 86_400_000).toISOString()
     }
   }
+  // A recorded event, and WhatsApp states a real provider would report.
+  const [first, second] = [3, 4].map(i => data.students[i].id)
+  mutate(data, 'event', { sectionId: 'regular', type: 'hackathon', title: 'Sample Smart Campus Hackathon',
+    from: shift(date, -4), to: shift(date, -3), studentIds: [first, second] }, faculty, now)
+  for (const notice of data.notices) {
+    const sentAt = notice.createdAt
+    const later = minutes => new Date(Date.parse(sentAt) + minutes * 60_000).toISOString()
+    notice.deliveries = notice.channels.map(channel => ({ channel, status: 'sent', sentAt,
+      ...(channel === 'whatsapp' && { deliveredAt: later(1),
+        ...(Number(notice.studentId.slice(1)) % 30 === 1 && { readAt: later(42) }) }) }))
+  }
   return data
 }
+
+// Shows the login workflow without keeping a password, address or phone number.
+function sampleAccount(data, p) {
+  check(data.user.role === 'faculty', 'Faculty access is required.', 403)
+  check(['student', 'guardian'].includes(p.role), 'Choose a student or guardian login.')
+  const student = data.students.find(s => s.id === p.studentId && isEnrolled(s))
+  check(student, 'Unknown student.', 404)
+  check(typeof p.username === 'string' && /^[a-z0-9._@-]{1,100}$/.test(p.username), 'Use a lowercase username.')
+  const accounts = data.accounts ?? []
+  const existing = accounts.find(a => a.studentId === student.id && a.role === p.role)
+  check(!existing || existing.username === p.username, 'Use the existing linked username.')
+  check(existing || !accounts.some(a => a.username === p.username), 'This username is already in use.')
+  check((existing && p.password === undefined) || (typeof p.password === 'string' &&
+    p.password.length >= 14 && p.password.length <= 256),
+    'Set a unique passphrase of 14–256 characters for every new account.')
+  const disabled = p.disabled === true
+  const name = p.role === 'student' ? student.name : field(p.name, 'name')
+  if (p.role === 'guardian') {
+    if (disabled) student.channels = []
+    else if (p.contact !== undefined || !existing) student.channels = [...verifiedContact(p.contact).channels]
+  }
+  data.accounts = [...accounts.filter(a => a !== existing),
+    { username: p.username, name, role: p.role, studentId: student.id, disabled, ready: true }]
+  data.audit.unshift({ at: new Date().toISOString(), action: 'provision', actor: data.user.name,
+    detail: [student.roll, p.role, p.username, disabled ? 'access closed' : 'access open'].join(' · ') })
+  data.version++
+}
+
+const slug = roll => roll.toLowerCase().replace(/[^a-z0-9._-]+/g, '-')
+function sampleContacts(data, p, enrolled) {
+  data.accounts ??= []
+  for (const { roll, guardian } of p.students) {
+    const student = data.students.find(s => s.roll === roll.trim().toUpperCase())
+    if (!guardian || (!p.update && enrolled.has(student.id))) continue
+    const { channels } = verifiedContact(guardian)
+    const name = field(guardian.name, 'guardian name')
+    const existing = data.accounts.find(a => a.studentId === student.id && a.role === 'guardian')
+    const open = existing?.ready && !existing.disabled
+    student.channels = open ? channels : []
+    data.accounts = [...data.accounts.filter(a => a !== existing), {
+      username: existing?.username ?? 'parent.' + slug(student.roll), name, role: 'guardian',
+      studentId: student.id, disabled: false, ready: !!open, channels }]
+  }
+}
+function sampleLogins(data, p) {
+  check(data.user.role === 'faculty', 'Faculty access is required.', 403)
+  check(['student', 'guardian'].includes(p.role), 'Choose a student or guardian login.')
+  check(Array.isArray(p.entries) && p.entries.length > 0 && p.entries.length <= 10, 'Create up to 10 logins at a time.')
+  data.accounts ??= []
+  for (const { studentId } of p.entries) {
+    const student = data.students.find(s => s.id === studentId && isEnrolled(s))
+    check(student, 'Unknown student.', 404)
+    const existing = data.accounts.find(a => a.studentId === studentId && a.role === p.role)
+    check(!existing?.ready, student.roll + ' already has a login.', 409)
+    check(existing || p.role === 'student', 'Add the guardian of ' + student.roll + ' first.')
+    if (existing) {
+      existing.ready = true
+      student.channels = [...existing.channels]
+    } else data.accounts.push({ username: slug(student.roll), name: student.name, role: 'student',
+      studentId, disabled: false, ready: true })
+  }
+  data.audit.unshift({ at: new Date().toISOString(), action: 'provision', actor: data.user.name,
+    detail: p.entries.length + ' ' + p.role + ' logins created' })
+  data.version++
+}
+
+function view(data) {
+  const result = project(data, data.user)
+  return data.user.role === 'faculty' ? { ...result, accounts: data.accounts ?? [] } : result
+}
+export { view as demoView }
 
 export function demoAction(data, action, p) {
   check(data.mode === 'demo', 'This feature is available only with sample records.', 403)
   if (action === 'reset') {
     const version = data.version + 1
+    delete data.accounts
     Object.assign(data, seed(), { version })
   } else if (action === 'switch') {
     check(['student', 'guardian', 'faculty'].includes(p.role), 'Choose a demo account.')
-    const student = p.studentId ? data.students.find(s => s.id === p.studentId) : data.students[0]
+    const student = p.studentId ? data.students.find(s => s.id === p.studentId && isEnrolled(s))
+      : data.students.find(isEnrolled)
     check(student, 'Unknown student.')
     data.user = p.role === 'faculty' ? faculty : { role: p.role, studentId: student.id,
       name: p.role === 'student' ? student.name : 'Guardian of ' + student.name }
     data.version++
+  } else if (action === 'account') {
+    sampleAccount(data, p)
+  } else if (action === 'logins') {
+    sampleLogins(data, p)
   } else {
+    const enrolled = new Set(data.students.filter(isEnrolled).map(s => s.id))
     mutate(data, action, p, data.user)
+    if (action === 'unenroll') {
+      data.accounts = (data.accounts ?? []).map(a => a.studentId === p.id ? { ...a, disabled: true } : a)
+    }
+    if (action === 'import') sampleContacts(data, p, enrolled)
+    if (action === 'student') {
+      const { name } = data.students.find(s => s.id === p.id)
+      data.accounts = (data.accounts ?? []).map(a =>
+        a.studentId === p.id && a.role === 'student' ? { ...a, name } : a)
+    }
   }
-  return project(data, data.user)
+  return view(data)
 }

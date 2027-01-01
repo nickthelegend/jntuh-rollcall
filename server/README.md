@@ -62,11 +62,25 @@ This example uses deliberately unusable password placeholders and reserved conta
 
 Initial section IDs are `regular`, `aiml`, `cyber`, `idmp`, `idp`, `ibp` and `iddmp`, all CSE year two. Campus starts with empty rosters and no periods. For a new import, operators can supply an optional `enrolledAt` date in YYYY-MM-DD format to allow earlier registers. Enrolment defaults to today. Lecturers with faculty accounts are trusted department-wide coordinators. Provision only staff authorised to view and change **all** sections in the database. The pilot supports one student account and one independent guardian account per enrolment. One parent with two children would need separate accounts.
 
-The import patches named records. Preserve role, linked student and username on updates. Use the same username and omit `password` to retain the secret, or supply a new one for an operator-assisted reset. Set `disabled: true` to revoke an account. To withdraw contact permission while keeping portal access, resubmit the guardian with `"contact":{"channels":[]}`. Updates invalidate existing sessions for the affected account. A failed import can be rerun with the same input. Account and enrolment updates are separate database operations, hence the maintenance window.
+The import patches named records. Preserve role, linked student and username on updates. Use the same username and omit `password` to retain the secret, or supply a new one for an operator-assisted reset. Set `disabled: true` to revoke an account. To withdraw contact permission while keeping portal access, resubmit the guardian with `"contact":{"channels":[]}`. Omitting `contact` keeps the saved one. Updates invalidate existing sessions for the affected account. A failed import can be rerun with the same input. Account and enrolment updates are separate database operations, hence the maintenance window.
+
+### Managing students and logins in the app
+
+The command-line import is required for the first faculty account and for every later staff login, because a faculty account can change the whole department. Signed-in faculty can do the rest in the app.
+
+- **Students → Import list** saves up to 300 rows from pasted cells or CSV. Nothing is saved if any row is invalid. Existing students are skipped unless **Update existing students** is on. Columns are roll number, name, and optionally section, guardian name, guardian phone, guardian email, contact verified on and permission given on. A guardian phone is used for WhatsApp. Ten-digit numbers are read as Indian mobiles. The rows use one shape, `{roll, name, sectionId, guardian}`, so a later feed from the university system can call the same `import` action.
+- **Students → Logins** creates missing logins for a section, ten at a time. Imported guardians receive no reminder until their login exists. The readable passwords exist only in the downloaded file.
+- **Manage student → Logins and guardian contacts** creates or resets the one student and one guardian login. The verification and permission dates are still required. Follow the same approved process before entering them. Saved addresses and phone numbers are never shown again, and leaving **Replace contact details** off keeps them. Closing access deletes them.
+- **Manage student → Remove student** ends enrolment, closes open notices and both logins, and deletes the guardian contact. Marks are kept. Enrolling the same roll number restores the record, and its logins must then be reopened.
+- **Remove from weekly timetable** ends a class from today and keeps its saved registers.
+
+These actions appear in the activity log with the faculty username. Because any faculty account can now redirect guardian reminders or reset a guardian password, review that log and limit who holds faculty accounts.
 
 ### Guardian delivery
 
-A confirmed absence below the configured overall threshold creates an inbox notice. Faculty can initiate reports per student or section. Weekly and monthly summaries cover the previous completed Monday–Sunday week and previous calendar month in Asia/Kolkata. Manual summaries cover the current week or month through today. The scheduler checks the most recent completed period each run, so short outages do not miss a weekly or monthly boundary. It does not backfill older missed periods. A learner needs at least one counted class for a report.
+A saved absence creates one low attendance alert per student per day, only when the student's overall rate is below the threshold. Alerts wait until the time in **Notification settings** (17:00 by default), so corrections made during the day count. Before sending, the worker checks again and cancels the alert if the absence was corrected or the rate recovered. After an outage it sends only the newest alert.
+
+Weekly and monthly summaries cover the previous completed Monday–Sunday week and calendar month in Asia/Kolkata. They never use WhatsApp. They go to verified email or SMS, or stay in the portal inbox. Faculty can also create reports by hand. Once a day after the alert time, the worker reviews every section and creates anything still missing, for example for a guardian whose contact was verified later. It does not backfill older periods.
 
 Run the worker every five minutes from the private host using systemd or cron. Run it first with outbound delivery disabled. For example, when the system supplies the environment and Node is on PATH:
 
@@ -83,11 +97,19 @@ With `DELIVERY_ENABLED=false` this only generates inbox notices. Only the privat
 | `SMTP_USER`, `SMTP_PASSWORD` | Relay credentials when required |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | Twilio API settings for authorised phone delivery |
 | `TWILIO_SMS_FROM` | Approved SMS sender |
-| `TWILIO_WHATSAPP_FROM`, `TWILIO_WHATSAPP_CONTENT_SID` | E.164 sender without a prefix and an approved static reminder template |
+| `TWILIO_WHATSAPP_FROM`, `TWILIO_WHATSAPP_ALERT_CONTENT_SID` | E.164 sender without a prefix and the approved low attendance template |
 
-Mail and SMS carry a generic portal reminder. Configure an equivalent static WhatsApp template containing only a request to review the portal and its campus URL. No grades, attendance rates, names or automatic acknowledgement links leave the portal. Confirm guardian access to the campus endpoint, including VPN requirements, before enabling delivery. Provision only channels with operational providers.
+A low attendance alert names the student and asks the guardian to sign in. It contains no rate, date or roll number. The student's name therefore reaches the messaging provider, so the university must approve this before delivery is enabled. Submit this WhatsApp template for approval, with the student's name as `{{1}}` and the campus address written into the text:
 
-The worker reserves up to 40 channel attempts per run. Known rejections retry after 30 and then 60 minutes. Ambiguous failures or interrupted reservations require manual review to prevent blind resends. Provider acceptance is recorded separately from guardian confirmation. It is neither a delivery receipt nor evidence that a parent saw the report. Missing contacts and failed channels require staff review. Reports that remain unacknowledged after 48 hours surface for follow-up. Staff can record a verified call without impersonating a guardian.
+> Dear Parent/Guardian, the attendance of {{1}} is currently below the level required by the university. Kindly sign in to the JNTUH guardian portal to review the attendance record and acknowledge this notice: https://rollcall.campus.example.invalid . This is an automated message from the department.
+
+Email and SMS use the same text. Summaries by email or SMS name nobody.
+
+The worker asks Twilio for the state of each WhatsApp message for up to seven days and records when it was sent, delivered and seen. The server needs no public address for this. **Seen** appears only if the guardian has read receipts turned on, so a missing value does not mean the message was ignored. The portal acknowledgement is the stronger record. **Notices → Record** downloads both for the section.
+
+Confirm guardian access to the campus endpoint, including VPN requirements, before enabling delivery. Provision only channels with operational providers.
+
+The worker reserves up to 100 channel attempts per run. Known rejections retry after 30 and then 60 minutes. Ambiguous failures or interrupted reservations require manual review to prevent blind resends. Provider acceptance is recorded separately from guardian confirmation. It is neither a delivery receipt nor evidence that a parent saw the report. Missing contacts and failed channels require staff review. Reports that remain unacknowledged after 48 hours surface for follow-up. Staff can record a verified call without impersonating a guardian.
 
 Only a signed-in guardian linked to the learner can acknowledge a notice. Students cannot edit contacts, read the parent inbox or delete a notice. Deleting an email does not remove the campus record. Shared passwords or devices still weaken this assurance. Use campus identity controls, private credential recovery and a second verified contact channel where approved.
 
@@ -95,8 +117,10 @@ Only a signed-in guardian linked to the learner can acknowledge a notice. Studen
 
 - Monday is day 1. Times use the campus clock. Attendance is accepted only after class starts in campus mode. Late counts as present. Excused, cancelled and unmarked periods are excluded. Threshold calculations use the unrounded ratio.
 - A session is a dated snapshot. Recurring timetable changes preserve completed registers. Editing one meeting leaves the series intact. A correction keeps the enrolled roster and requires a reason. Historical reports are snapshots at issue time. Staff should review earlier notices after a correction. The worker suppresses pending low alerts if attendance has already recovered.
-- Every mutation uses optimistic concurrency. If another coordinator changes a register, refresh and review the current version before resubmitting. The UI exposes the 250 most recent audit events to faculty. Students and guardians see only their linked record.
-- The semester register is a single MongoDB document so each register and its outbox change atomically. The service stops writes before 15 MiB. Monitor document size and archive privately well before that limit. Plan partitioned storage and section-level staff roles before expanding beyond this pilot.
+- A register names the saved version it replaces, so two people cannot overwrite each other and lecturers in different rooms can save at the same moment. Setup changes such as the timetable are refused if the setup changed since the page was loaded. The UI shows faculty the 250 most recent audit events. Students and guardians see only their linked record.
+- **On duty** is allowed only on days covered by a recorded event. It is left out of the rate, like an excused absence, and counted in a separate tally. Recording an event changes absences on those days to on duty. Removing it changes them back.
+- **To check** runs in the lecturer's browser, not on the server. Fixed rules find students who attend one class and miss a later one, sharp drops, and registers with an unusual turnout. A small logistic regression trained on the section's own registers estimates how likely each absence was and puts the least expected first. It needs 300 marks before it learns. Flags are prompts, not evidence, and change no records.
+- Storage is split. One `registers` document holds sections, students, timetable, events and policy. Each register is a document in `classes`, each notice in `notices` and each log entry in `activity`. A change is committed in the setup document first and then applied, and an interrupted change is finished by the next request. This needs only a standalone MongoDB. Back up the whole database at once, never single collections. It is designed for one department of about 2,000 students. Add section-level staff roles before going beyond that.
 - Credentials are stored as salted scrypt digests. Sessions use opaque HTTP-only cookies, expire after eight hours, and require the configured origin on writes. A username is throttled after eight failed attempts per 15 minutes. Add perimeter rate limits and review access, backup, retention, transport and incident procedures with campus IT.
 
 ### API and tests
@@ -107,10 +131,17 @@ Only a signed-in guardian linked to the learner can acknowledge a notice. Studen
 | --- | --- |
 | `login`, `logout` | username and password, or an empty object |
 | `section`, `enroll` | department, name, year or sectionId, name, roll |
+| `import` | sectionId, update, students as a list of roll, name and optional sectionId and guardian |
+| `logins` | role, up to 10 entries of studentId and password |
+| `event` | sectionId, title, type, from, to, studentIds |
+| `unevent`, `review` | event id, or pattern id |
+| `student` | student id, name, roll, optional sectionId |
+| `unenroll`, `unslot` | student id, or timetable slot id |
+| `account` | studentId, role of student or guardian, username, disabled, optional password, guardian name and contact |
 | `slot` | optional existing id, sectionId, day, start, end, teacher, subject, room |
 | `exception` | slotId, date, cancelled and optional changed time or class fields |
-| `mark` | slotId, date, marks keyed by enrolled student ID, reason for a correction |
-| `policy` | threshold integer, weekly and monthly booleans |
+| `mark` | slotId, date, marks keyed by enrolled student ID, `seen` with the register's recordedAt or null, reason for a correction |
+| `policy` | threshold integer, daily, weekly and monthly booleans, alertTime |
 | `notify` | sectionId, kind of threshold, weekly or monthly, optional studentIds |
 | `ack`, `followup` | notice id, plus a note for staff follow-up |
 | `switch`, `reset` | Demo only. role and optional studentId, or an empty object |

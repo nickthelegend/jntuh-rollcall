@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react'
+import React, { useEffect, useMemo, useState, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   CalendarDays,
@@ -10,13 +10,15 @@ import {
   RefreshCw,
   CheckCircle2,
   BookOpenCheck,
-  Inbox
+  Inbox,
+  Trophy
 } from 'lucide-react'
 import '@fontsource-variable/dm-sans/index.css'
 import './style.css'
-import { newestFirst } from './presentation.js'
+import { newestFirst, sortStudents } from './presentation.js'
 import { open, send } from '../server/client.js'
-import { stats, today } from '../server/domain.js'
+import { isEnrolled, stats, today } from '../server/domain.js'
+import { detect } from '../server/anomaly.js'
 import { ClassHeader, SectionPicker, Sheet, Avatar, IconBtn, Banner, low, cap } from './common.jsx'
 import { Agenda } from './schedule.jsx'
 import { Records, DialogContent } from './records.jsx'
@@ -32,6 +34,7 @@ function Brand() {
 const facultyTabs = [
   ['schedule', 'Schedule', CalendarDays],
   ['students', 'Students', Users],
+  ['events', 'Events', Trophy],
   ['notices', 'Notices', Send],
   ['history', 'Activity', History]
 ]
@@ -93,13 +96,16 @@ function App() {
     fail('')
     setDialog({ type, item })
   }
-  async function load() {
+  async function load(sectionId) {
     if (lock.current) return
     lock.current = true
     loading(true)
     fail('')
     try {
-      view(await open())
+      const result = await open(typeof sectionId === 'string' ? sectionId : undefined)
+      view(result)
+      if (result.viewing) setId(result.viewing)
+      return true
     } catch (e) {
       fail(e.message)
     } finally {
@@ -115,6 +121,8 @@ function App() {
     try {
       const result = await send(action, payload)
       view(result)
+      // Keeps the form open for a job that saves in several steps.
+      if (message === null) return true
       close()
       say(message || '')
       if (['reset', 'switch', 'logout', 'login'].includes(action)) {
@@ -123,10 +131,13 @@ function App() {
         go(result.user?.role === 'guardian' ? 'notices' : 'schedule')
       }
       if (action === 'section') {
-        setId(result.sections.at(-1).id)
+        const added = result.sections.at(-1).id
+        const latest = await open(added)
+        view(latest)
+        setId(added)
         go('schedule')
       }
-      if (action === 'enroll') go('students')
+      if (['enroll', 'import', 'unenroll'].includes(action)) go('students')
       if (action === 'notify') go('notices')
       return true
     } catch (e) {
@@ -138,6 +149,10 @@ function App() {
     }
   }
   const clear = () => fail('')
+  const flags = useMemo(
+    () => (v?.user?.role === 'faculty' ? detect(v, v.sections.some((s) => s.id === id) ? id : v.sections[0].id, today()) : []),
+    [v, id]
+  )
   if (!v || !v.user)
     return (
       <main className="access">
@@ -149,7 +164,7 @@ function App() {
             ) : (
               <>
                 <div role="alert">{error}</div>
-                <button className="secondary" onClick={load}>
+                <button className="secondary" onClick={() => load()}>
                   <RefreshCw />
                   Retry
                 </button>
@@ -185,9 +200,9 @@ function App() {
     faculty = role === 'faculty',
     demo = v.mode === 'demo'
   const section = v.sections.find((s) => s.id === id) || v.sections[0]
-  const roster = v.students
-    .filter((s) => s.sectionId === section.id)
-    .map((s) => ({ ...s, stats: stats(v, s.id) }))
+  const roster = sortStudents(v.students
+    .filter((s) => s.sectionId === section.id && isEnrolled(s))
+    .map((s) => ({ ...s, stats: stats(v, s.id) })), 'roll')
   const below = roster
     .filter((s) => low(s.stats, v.policy.threshold))
     .sort((a, b) => a.stats.percent - b.stats.percent)
@@ -205,6 +220,7 @@ function App() {
     roster,
     notices,
     below,
+    flags,
     faculty,
     role,
     demo,
@@ -219,7 +235,9 @@ function App() {
     filter,
     dirty
   }
-  const select = (key) => {
+  const select = async (key) => {
+    // The campus service sends one section at a time.
+    if (!(await load(key))) return
     setId(key)
     close()
     setFilter('')
@@ -321,6 +339,15 @@ const titles = {
   policy: 'Notification settings',
   notify: 'Guardian report',
   enroll: 'Enrol a student',
+  import: 'Import a class list',
+  logins: 'Create logins',
+  event: 'Record an event',
+  unevent: 'Remove this event?',
+  manage: 'Manage student',
+  edit: 'Edit student',
+  access: 'Logins and contacts',
+  unenroll: 'Remove student?',
+  unslot: 'Remove this class?',
   slot: 'Weekly timetable',
   exception: 'Change one class',
   period: 'Class details',

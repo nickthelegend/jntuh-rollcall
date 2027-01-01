@@ -6,10 +6,12 @@ import {
   MoreHorizontal,
   CheckCircle2,
   MapPin,
-  ChevronDown
+  ChevronDown,
+  ScanSearch
 } from 'lucide-react'
 import { schedule, shift, today } from '../server/domain.js'
-import { Week, IconBtn, PickDate, fmt, rate, Empty, pc, Person, isMarked, cap, Subjects } from './common.jsx'
+import { markNames } from './presentation.js'
+import { Week, IconBtn, PickDate, fmt, rate, Empty, pc, Person, isMarked, Subjects } from './common.jsx'
 
 function Trend({ v, section, go }) {
   const [range, setRange] = useState(7),
@@ -137,7 +139,7 @@ function Trend({ v, section, go }) {
     </section>
   )
 }
-function Watchlist({ v, below, show, go }) {
+function Watchlist({ v, below, flags, show, go }) {
   return (
     <section className="panel watch">
       <div className="split">
@@ -156,6 +158,12 @@ function Watchlist({ v, below, show, go }) {
         </button>
       ))}
       {!below.length && <Empty>No students below the threshold</Empty>}
+      {flags.length > 0 && (
+        <button className="link flagLink" onClick={() => go('students', 'flags')}>
+          <ScanSearch />
+          {flags.length} unusual {flags.length === 1 ? 'pattern' : 'patterns'} to check
+        </button>
+      )}
     </section>
   )
 }
@@ -231,7 +239,7 @@ export function Agenda(props) {
                     )
                   ) : (
                     <span className={mine ? 'chip ' + (mine === 'absent' ? 'warn' : 'ok') : 'unmarked'}>
-                      {mine ? cap(mine) : started(r) ? 'Unmarked' : 'Scheduled'}
+                      {mine ? markNames[mine] : started(r) ? 'Unmarked' : 'Scheduled'}
                     </span>
                   )}
                   {faculty && (

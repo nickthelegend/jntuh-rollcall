@@ -13,8 +13,8 @@ import {
   Target,
   AlertCircle
 } from 'lucide-react'
-import { targetAdvice } from './presentation.js'
-import { today, shift, stats } from '../server/domain.js'
+import { sortNames, targetAdvice } from './presentation.js'
+import { isRunning, today, shift, stats } from '../server/domain.js'
 
 export const fmt = (str, options = { day: 'numeric', month: 'short' }) =>
   new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', ...options }).format(new Date(str))
@@ -38,7 +38,7 @@ export const rate = (v, sectionId, from = '', to = today()) => {
   for (const r of v.sessions)
     if (!r.cancelled && r.sectionId === sectionId && r.date >= from && r.date <= to) {
       for (const m of Object.values(r.marks))
-        if (m !== 'excused') {
+        if (!['excused', 'duty'].includes(m)) {
           held++
           if (m !== 'absent') present++
         }
@@ -87,6 +87,20 @@ export function SearchBox({ q, setQ }) {
         placeholder="Name or roll number"
         aria-label="Find a student"
       />
+    </label>
+  )
+}
+export function SortBy({ value, set, choices }) {
+  return (
+    <label className="sortBy">
+      Sort
+      <select aria-label="Sort students" value={value} onChange={(e) => set(e.target.value)}>
+        {choices.map((key) => (
+          <option key={key} value={key}>
+            {sortNames[key]}
+          </option>
+        ))}
+      </select>
     </label>
   )
 }
@@ -258,7 +272,8 @@ export function AttendanceBar({ value, threshold, warn = false }) {
 export function Subjects({ v, person, selected, select }) {
   const names = [
     ...new Set(
-      [...v.timetable, ...v.sessions].filter((s) => s.sectionId === person.sectionId).map((s) => s.subject)
+      [...v.timetable.filter(isRunning), ...v.sessions].filter((s) => s.sectionId === person.sectionId || s.marks?.[person.id])
+        .map((s) => s.subject)
     )
   ]
   const overall = stats(v, person.id)
@@ -322,7 +337,7 @@ export function Subjects({ v, person, selected, select }) {
           </div>
         )
       })}
-      <small>Late arrivals count as present. Excused absences and cancellations are excluded.</small>
+      <small>Late arrivals count as present. Excused absences, event days and cancellations are excluded.</small>
     </section>
   )
 }

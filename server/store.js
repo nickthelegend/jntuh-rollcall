@@ -67,9 +67,8 @@ export async function close() {
   await (await current)?.client.close()
 }
 
+// Demo sessions only. Campus records are stored by register.js.
 export async function save(collection, before, data, extra = {}) {
-  // Worker progress changes storage revision without invalidating every open
-  // attendance form. A stale read still cannot replace a concurrent reservation.
   const doc = { _id: before._id, revision: token(), data, ...extra }
   check(BSON.calculateObjectSize(doc) < 15 * 1024 * 1024,
     'The semester archive is full. Ask the administrator to start a new archive.', 507)
@@ -98,7 +97,7 @@ export async function login(db, input) {
   check(limit.count <= 8, 'Too many attempts. Try again in 15 minutes.', 429)
   const account = await db.collection('accounts').findOne({ _id: username })
   const { hash } = await passwordHash(input.password, account?.salt)
-  check(account && !account.disabled && timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(account.hash, 'hex')),
+  check(account?.hash && !account.disabled && timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(account.hash, 'hex')),
     'Check your username and password.', 401)
   await attempts.deleteOne({ _id: key })
   const secret = token()
@@ -106,6 +105,13 @@ export async function login(db, input) {
     _id: digest(secret), username, revision: account.revision, expiresAt: new Date(Date.now() + 8 * 3_600_000)
   })
   return secret
+}
+
+// Faculty see which logins exist. Contact details and secrets stay in the database.
+export async function linkedAccounts(db, studentIds) {
+  const rows = await db.collection('accounts').find({ studentId: { $in: studentIds } }).toArray()
+  return rows.map(({ _id, name, role, studentId, disabled, hash }) =>
+    ({ username: _id, name, role, studentId, disabled: !!disabled, ready: !!hash }))
 }
 
 export async function identity(db, secret) {

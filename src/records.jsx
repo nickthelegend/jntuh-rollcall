@@ -14,9 +14,13 @@ import {
   Mail,
   Inbox,
   MessageSquare,
-  Clock3
+  Clock3,
+  Upload,
+  KeyRound,
+  Download,
+  Trophy
 } from 'lucide-react'
-import { stats, today, shift } from '../server/domain.js'
+import { isEnrolled, isRunning, onDuty, stats, today, shift } from '../server/domain.js'
 import {
   AttendanceBar,
   fmt,
@@ -25,13 +29,16 @@ import {
   low,
   cap,
   SearchBox,
+  SortBy,
   Person,
   Empty,
   matches,
   Subjects,
   isMarked
 } from './common.jsx'
-import { kinds, activityLabels, activityDetail } from './presentation.js'
+import { Access, ImportRoster, Logins, Remove } from './admin.jsx'
+import { EventForm, Events, EventTally, Flags } from './events.jsx'
+import { downloadCsv, markNames, sortStudents, kinds, channelNames, activityLabels, activityDetail } from './presentation.js'
 
 function useUnsaved(dirty, changed) {
   useEffect(() => {
@@ -49,7 +56,6 @@ function useUnsaved(dirty, changed) {
   }, [dirty, changed])
 }
 
-const channelNames = { email: 'Email', sms: 'SMS', whatsapp: 'WhatsApp' }
 const statusNames = {
   simulated: 'Simulated',
   unverified: 'Contact needed',
@@ -58,6 +64,7 @@ const statusNames = {
   queued: 'Queued',
   partial: 'Partial',
   sent: 'Sent',
+  portal: 'In portal',
   failed: 'Failed'
 }
 function Filter({ value, set, choices }) {
@@ -125,22 +132,53 @@ function PersonalHistory({ v, person, subject }) {
                 {fmt(r.date)} · {r.start}
               </small>
             </div>
-            <Chip type={r.marks[person.id] === 'absent' ? 'warn' : 'ok'}>{cap(r.marks[person.id])}</Chip>
+            <Chip type={r.marks[person.id] === 'absent' ? 'warn' : 'ok'}>{markNames[r.marks[person.id]]}</Chip>
           </div>
         )}
       />
     </div>
   )
 }
+// WhatsApp reports "read" only when the guardian allows read receipts.
+function deliveryText(d) {
+  if (d.readAt) return 'Seen ' + stamp(d.readAt)
+  if (d.deliveredAt) return 'Delivered ' + stamp(d.deliveredAt)
+  if (d.sentAt) return (d.status === 'failed' ? 'Not delivered, sent ' : 'Sent ') + stamp(d.sentAt)
+  return { pending: 'Waiting to send', sending: 'Sending', failed: 'Failed', uncertain: 'Check with provider' }[d.status]
+}
+const channelText = (n) =>
+  n.channels.map((c) => channelNames[c]).join(' + ') || (n.status === 'unverified' ? 'No verified contact' : 'Portal inbox')
+const whatsapp = (n) => n.deliveries?.find((d) => d.channel === 'whatsapp')
+function seenText(n) {
+  const d = whatsapp(n)
+  return !d ? '' : d.readAt ? 'Seen on WhatsApp' : d.deliveredAt ? 'Delivered, not seen' : ''
+}
+function downloadRecord(notices, students, section) {
+  const time = (at) => (at ? fmt(at, { dateStyle: 'medium', timeStyle: 'short' }) : '')
+  downloadCsv('guardian-notices-' + section.name, [
+    ['Roll number', 'Name', 'Report', 'Created', 'Attendance %', 'Classes attended', 'Classes held', 'Status',
+      'WhatsApp sent', 'WhatsApp delivered', 'WhatsApp seen', 'Acknowledged in portal', 'Follow-up'],
+    ...notices.map((n) => {
+      const person = students.get(n.studentId),
+        d = whatsapp(n)
+      return [person.roll, person.name, kinds[n.kind], time(n.createdAt), n.percent, n.present, n.held,
+        statusNames[n.status], time(d?.sentAt), time(d?.deliveredAt), time(d?.readAt), time(n.acknowledgedAt),
+        n.followup?.note]
+    })
+  ])
+}
+
 export function Records(props) {
-  const { v, section, tab, roster, faculty, notices, show, filter, below } = props
+  const { v, section, tab, roster, faculty, notices, show, filter, below, flags, submit, busy } = props
   const [q, setQ] = useState(''),
     [subject, setSubject] = useState(''),
     [kind, setKind] = useState(filter || 'all')
   const isList = tab === 'students',
+    isEvents = tab === 'events',
     isLog = tab === 'history',
     record = tab === 'record'
-  const data = (kind === 'low' ? below : roster).filter((s) => matches(s, q))
+  const [order, setOrder] = useState(filter === 'low' ? 'rate' : 'roll')
+  const data = sortStudents(kind === 'low' ? below : roster, order).filter((s) => matches(s, q))
   const students = new Map(roster.map((person) => [person.id, person]))
   const inbox = notices.filter(
     (n) =>
@@ -155,6 +193,7 @@ export function Records(props) {
             {
               {
                 students: 'Students',
+                events: 'Events',
                 notices: faculty ? 'Guardian notices' : 'Guardian inbox',
                 record: 'Attendance',
                 history: 'Activity log'
@@ -170,25 +209,47 @@ export function Records(props) {
           )}
         </div>
         {!isLog && faculty && (
-          <button className="primary" onClick={() => show(isList ? 'enroll' : 'notify')}>
-            {isList ? (
+          <div className="row pageActions">
+            {isList && (
               <>
-                <Plus />
-                Enrol student
-              </>
-            ) : (
-              <>
-                <Send />
-                New report
+                <button className="secondary" onClick={() => show('logins')}>
+                  <KeyRound />
+                  Logins
+                </button>
+                <button className="secondary" onClick={() => show('import')}>
+                  <Upload />
+                  Import list
+                </button>
               </>
             )}
-          </button>
+            <button className="primary" onClick={() => show(isList ? 'enroll' : isEvents ? 'event' : 'notify')}>
+              {isEvents ? (
+                <>
+                  <Trophy />
+                  Record event
+                </>
+              ) : isList ? (
+                <>
+                  <Plus />
+                  Enrol student
+                </>
+              ) : (
+                <>
+                  <Send />
+                  New report
+                </>
+              )}
+            </button>
+          </div>
         )}
       </div>
-      {record ? (
+      {isEvents ? (
+        <Events {...props} />
+      ) : record ? (
         <div className="board personal">
           <div className="panel inset">
             <Subjects person={roster[0]} v={v} selected={subject} select={setSubject} />
+            <EventTally person={roster[0]} v={v} />
           </div>
           <div className="panel inset">
             <PersonalHistory key={subject} person={roster[0]} v={v} subject={subject} />
@@ -200,13 +261,25 @@ export function Records(props) {
             <>
               <div className="split listTools">
                 <Filter
-                  choices={{ all: 'All students', low: 'Below ' + v.policy.threshold + '%' }}
+                  choices={{
+                    all: 'All students',
+                    low: 'Below ' + v.policy.threshold + '%',
+                    flags: 'To check' + (flags.length ? ' (' + flags.length + ')' : '')
+                  }}
                   value={kind}
                   set={setKind}
                 />
-                <SearchBox q={q} setQ={setQ} />
+                <div className="row listSearch">
+                  {kind !== 'flags' && (
+                    <SortBy value={order} set={setOrder} choices={['roll', 'name', 'rate']} />
+                  )}
+                  <SearchBox q={q} setQ={setQ} />
+                </div>
               </div>
-              <List
+              {kind === 'flags' && (
+                <Flags {...{ v, flags, roster, q, show, submit, busy }} />
+              )}
+              {kind !== 'flags' && <List
                 data={data}
                 empty={q ? 'No matching students' : 'No students in this view'}
                 render={(s) => (
@@ -222,7 +295,7 @@ export function Records(props) {
                     <ChevronRight />
                   </button>
                 )}
-              />
+              />}
             </>
           ) : isLog ? (
             <List
@@ -266,6 +339,12 @@ export function Records(props) {
                 />
                 {faculty && <SearchBox q={q} setQ={setQ} />}
                 {faculty && (
+                  <button className="link" disabled={!inbox.length} onClick={() => downloadRecord(inbox, students, section)}>
+                    <Download />
+                    Record
+                  </button>
+                )}
+                {faculty && (
                   <button className="link" onClick={() => show('policy')}>
                     <Settings />
                     Settings
@@ -308,7 +387,8 @@ export function Records(props) {
                         </small>
                       </span>
                       <span className="muted">
-                        {n.channels.map((c) => channelNames[c]).join(' + ') || 'No verified contact'}
+                        {channelText(n)}
+                        {faculty && <small>{seenText(n)}</small>}
                       </span>
                       <NoticeStatus n={n} faculty={faculty} />
                       <ChevronRight />
@@ -324,21 +404,38 @@ export function Records(props) {
   )
 }
 
-function Register({ roster, item: r, submit, busy, close, dirty, section }) {
+function Register({ v, item: r, submit, busy, close, dirty, section }) {
   const correction = isMarked(r)
-  const people = roster.filter((s) =>
-    correction ? Object.hasOwn(r.marks, s.id) : !s.enrolledAt || s.enrolledAt <= r.date
+  // A correction keeps the original class, including students removed since.
+  const people = v.students.filter(
+    (s) =>
+      s.sectionId === section.id &&
+      (correction
+        ? Object.hasOwn(r.marks, s.id)
+        : isEnrolled(s) && (!s.enrolledAt || s.enrolledAt <= r.date))
   )
-  const [marks, set] = useState(r.marks),
+  const duty = new Set(people.filter((s) => onDuty(v, s.id, r.date)).map((s) => s.id))
+  const [initial] = useState(() =>
+    correction ? r.marks : Object.fromEntries([...duty].map((id) => [id, 'duty']))
+  )
+  const [marks, set] = useState(initial),
+    [order, setOrder] = useState('roll'),
     [q, setQ] = useState(''),
     [reason, setReason] = useState('')
   const missing = people.filter((s) => !marks[s.id])
-  const hasChanges = people.some((s) => marks[s.id] !== r.marks[s.id])
+  const hasChanges = people.some((s) => marks[s.id] !== initial[s.id])
   useUnsaved(dirty, hasChanges || !!reason.trim())
   function markRest() {
     set(Object.fromEntries(people.map((s) => [s.id, marks[s.id] || 'present'])))
   }
   const options = ['present', 'absent', 'late', 'excused']
+  // Students marked in an earlier class today, to spot someone leaving mid-day.
+  const earlier = v.sessions
+    .filter((s) => s.date === r.date && s.start < r.start && !s.cancelled && isMarked(s))
+    .sort((a, b) => b.start.localeCompare(a.start))
+  const attended = (id) => earlier.find((s) => ['present', 'late'].includes(s.marks[id]))
+  const listed = sortStudents(people, order).filter((s) => matches(s, q))
+  const started = Object.keys(marks).some((id) => !duty.has(id))
   return (
     <>
       <div className="registerTop">
@@ -352,12 +449,15 @@ function Register({ roster, item: r, submit, busy, close, dirty, section }) {
           {people.length > 0 && (
             <button className="link" disabled={!missing.length} onClick={markRest}>
               <Check />
-              Mark remaining present
+              {started ? 'Mark remaining present' : 'All present'}
             </button>
           )}
         </div>
         <div className="split listTools">
-          <SearchBox q={q} setQ={setQ} />
+          <div className="row listSearch">
+            <SearchBox q={q} setQ={setQ} />
+            <SortBy value={order} set={setOrder} choices={['roll', 'name']} />
+          </div>
           <small>
             {people.length - missing.length} of {people.length} marked
           </small>
@@ -372,27 +472,30 @@ function Register({ roster, item: r, submit, busy, close, dirty, section }) {
         {!people.length ? (
           <Empty>No students enrolled on this date</Empty>
         ) : (
-          people
-            .filter((s) => matches(s, q))
-            .map((s) => (
+          listed.map((s) => (
               <div className="studentMark" key={s.id}>
-                <Person person={s} />
+                <div>
+                  <Person person={s} />
+                  {marks[s.id] === 'absent' && attended(s.id) && (
+                    <small className="hint">Attended the {attended(s.id).start} class today</small>
+                  )}
+                </div>
                 <div className="choices" role="group" aria-label={s.name}>
-                  {options.map((m) => (
+                  {(duty.has(s.id) || marks[s.id] === 'duty' ? [...options, 'duty'] : options).map((m) => (
                     <button
                       key={m}
                       aria-pressed={marks[s.id] === m}
                       className={m}
                       onClick={() => set({ ...marks, [s.id]: m })}
                     >
-                      {cap(m)}
+                      {markNames[m]}
                     </button>
                   ))}
                 </div>
               </div>
             ))
         )}
-        {people.length > 0 && !people.some((s) => matches(s, q)) && <Empty>No matching students</Empty>}
+        {people.length > 0 && !listed.length && <Empty>No matching students</Empty>}
       </div>
       <div className="actions save">
         {correction ? (
@@ -405,11 +508,11 @@ function Register({ roster, item: r, submit, busy, close, dirty, section }) {
           />
         ) : (
           <div className="totals">
-            {options.map((mark) => {
+            {[...options, 'duty'].map((mark) => {
               const count = Object.values(marks).filter((m) => m === mark).length
               return !count && mark !== 'present' && mark !== 'absent' ? null : (
                 <span key={mark} className={mark}>
-                  <b>{count}</b> {mark}
+                  <b>{count}</b> {markNames[mark].toLowerCase()}
                 </span>
               )
             })}
@@ -427,7 +530,7 @@ function Register({ roster, item: r, submit, busy, close, dirty, section }) {
             onClick={() =>
               submit(
                 'mark',
-                { date: r.date, slotId: r.slotId, marks, reason },
+                { date: r.date, slotId: r.slotId, marks, reason, seen: r.recordedAt ?? null },
                 correction ? 'Correction recorded' : 'Attendance saved'
               )
             }
@@ -573,9 +676,24 @@ function Notice({ roster, item: n, faculty, submit, busy, dirty, demo }) {
           </span>
           <span>
             <Mail />
-            {n.channels.map((c) => channelNames[c]).join(' + ') || 'Contact unverified'}
+            {channelText(n)}
           </span>
         </div>
+        {n.deliveries?.length > 0 && (
+          <div>
+            {n.deliveries.map((d) => (
+              <div className="subject" key={d.channel}>
+                {channelNames[d.channel]}
+                <Chip type={d.readAt ? 'ok' : ['failed', 'uncertain'].includes(d.status) ? 'warn' : ''}>
+                  {deliveryText(d)}
+                </Chip>
+              </div>
+            ))}
+            {whatsapp(n) && !whatsapp(n).readAt && (
+              <small>“Seen” appears only if the guardian has WhatsApp read receipts turned on.</small>
+            )}
+          </div>
+        )}
         {demo && <small>Demo only. No external message was sent.</small>}
         {n.acknowledgedAt ? (
           <div className="row complete">
@@ -642,13 +760,20 @@ function EditForm({ v, section, type, item, date, demo, busy, submit }) {
     if (type === 'slot') Object.assign(data, { id: r?.id, day: +data.day, sectionId: section.id })
     if (type === 'exception') Object.assign(data, { cancelled, date: r.date, slotId: r.slotId })
     if (type === 'policy')
-      Object.assign(data, { threshold: +data.threshold, weekly: !!data.weekly, monthly: !!data.monthly })
+      Object.assign(data, {
+        threshold: +data.threshold,
+        daily: !!data.daily,
+        weekly: !!data.weekly,
+        monthly: !!data.monthly
+      })
+    if (type === 'edit') data.id = item.id
     if (type === 'enroll') data.sectionId = section.id
     if (type === 'section') data.year = +data.year
     submit(
-      type,
+      type === 'edit' ? 'student' : type,
       data,
       {
+        edit: 'Student updated',
         exception: cancelled ? 'Class cancelled' : 'Class updated',
         slot: 'Weekly timetable saved',
         policy: 'Settings saved',
@@ -660,7 +785,7 @@ function EditForm({ v, section, type, item, date, demo, busy, submit }) {
   return (
     <form onSubmit={save}>
       <div className="sheetBody fields">
-        {demo && ['enroll', 'section', 'slot', 'exception'].includes(type) && (
+        {demo && ['enroll', 'edit', 'section', 'slot', 'exception'].includes(type) && (
           <div className="info">Use fictional details in the demo.</div>
         )}
         {type === 'policy' && (
@@ -676,7 +801,18 @@ function EditForm({ v, section, type, item, date, demo, busy, submit }) {
                 defaultValue={v.policy.threshold}
               />
             </label>
-            <small>Applies to all sections. New absences below this rate trigger a guardian notice.</small>
+            <small>Applies to all sections.</small>
+            <label className="check">
+              <input name="daily" type="checkbox" defaultChecked={v.policy.daily !== false} />
+              <span>
+                Daily absence alerts
+                <small>One a day, only for students who were absent and are below this rate</small>
+              </span>
+            </label>
+            <label>
+              Send daily alerts at
+              <input name="alertTime" type="time" required defaultValue={v.policy.alertTime || '17:00'} />
+            </label>
             {['weekly', 'monthly'].map((key) => (
               <label key={key} className="check">
                 <input name={key} type="checkbox" defaultChecked={v.policy[key]} />
@@ -709,20 +845,34 @@ function EditForm({ v, section, type, item, date, demo, busy, submit }) {
             </label>
           </>
         )}
-        {type === 'enroll' && (
+        {['enroll', 'edit'].includes(type) && (
           <>
             <h3>
               {section.name} · Year {section.year}
             </h3>
             <label>
               Student name
-              <input name="name" required maxLength="80" />
+              <input name="name" required maxLength="80" defaultValue={item?.name} />
             </label>
             <label>
               Roll number
-              <input name="roll" required maxLength="32" />
+              <input name="roll" required maxLength="32" defaultValue={item?.roll} />
             </label>
-            <small>Campus staff verify guardian contacts separately.</small>
+            {type === 'edit' && (
+              <label>
+                Section
+                <select name="sectionId" defaultValue={item.sectionId}>
+                  {v.sections.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} · Year {s.year}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {type === 'enroll' && (
+              <small>Open the student’s record afterwards to add logins and guardian contacts.</small>
+            )}
           </>
         )}
         {slot && (
@@ -787,17 +937,45 @@ export function DialogContent(props) {
   const { v, role, demo, type, item, show, busy, submit, roster } = props
   const [studentId, pick] = useState(v.user.studentId || roster[0]?.id)
   if (type === 'mark') return <Register {...props} />
+  if (type === 'import') return <ImportRoster {...props} />
+  if (type === 'access') return <Access {...props} />
+  if (type === 'logins') return <Logins {...props} />
+  if (type === 'event') return <EventForm {...props} />
+  if (['unenroll', 'unslot', 'unevent'].includes(type)) return <Remove {...props} />
   if (type === 'notify') return <Notify {...props} />
   if (type === 'notice') return <Notice {...props} />
+  if (type === 'manage')
+    return (
+      <div className="sheetBody fields">
+        <Person person={item} />
+        <div>
+          {[
+            ['edit', 'Edit name, roll number or section'],
+            ['access', 'Logins and guardian contacts'],
+            ['unenroll', 'Remove student']
+          ].map(([key, label]) => (
+            <button className="menuitem" key={key} onClick={() => show(key, item)}>
+              {label}
+              <ChevronRight />
+            </button>
+          ))}
+        </div>
+      </div>
+    )
   if (type === 'student')
     return (
       <>
         <div className="sheetBody fields">
           <Person person={item} />
           <Subjects v={v} person={item} />
+          <EventTally v={v} person={item} />
           <PersonalHistory person={item} v={v} />
         </div>
         <div className="actions">
+          <button className="secondary" onClick={() => show('manage', item)}>
+            <Settings />
+            Manage student
+          </button>
           <button className="primary" onClick={() => show('notify', item)}>
             <Send />
             Guardian report
@@ -823,9 +1001,18 @@ export function DialogContent(props) {
             {item.cancelled ? 'Restore class' : 'Reschedule or cancel this class'}
           </button>
         )}
-        <button className="secondary" onClick={() => show('slot', item)}>
-          Edit weekly timetable
-        </button>
+        {v.timetable.some((s) => s.id === item.slotId && isRunning(s)) ? (
+          <>
+            <button className="secondary" onClick={() => show('slot', item)}>
+              Edit weekly timetable
+            </button>
+            <button className="secondary danger" onClick={() => show('unslot', item)}>
+              Remove from weekly timetable
+            </button>
+          </>
+        ) : (
+          <small>This class no longer repeats.</small>
+        )}
       </div>
     )
   if (type === 'account')

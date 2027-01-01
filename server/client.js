@@ -1,10 +1,10 @@
-import { seed, demoAction } from './demo.js'
-import { project } from './domain.js'
+import { seed, demoAction, demoView } from './demo.js'
 
-const storageKey = 'rollcall.sample.v1'
+const storageKey = 'rollcall.sample.v2'
 let local = false
 let pending
 let version
+let section
 let memory
 function load() {
   try {
@@ -21,7 +21,7 @@ function load() {
 function sample(action, payload) {
   const data = load()
   if (action && version !== data.version) throw new Error('This demo changed in another tab. Refresh before saving.')
-  const result = action ? demoAction(data, action, payload) : project(data, data.user)
+  const result = action ? demoAction(data, action, payload) : demoView(data)
   memory = data
   try {
     localStorage.setItem(storageKey, JSON.stringify(data))
@@ -35,10 +35,11 @@ async function request(action, payload = {}) {
   if (local) return sample(action, payload)
   let response
   try {
-    response = await fetch('/api/index?action=' + encodeURIComponent(action || 'open'), {
+    response = await fetch('/api/index?action=' + encodeURIComponent(action || 'open') +
+      (!action && section ? '&section=' + encodeURIComponent(section) : ''), {
       cache: 'no-store', credentials: 'same-origin',
       ...(action && { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ payload, version }) })
+        body: JSON.stringify({ payload, version, view: section }) })
     })
   } catch {
     throw new Error('Cannot reach the attendance server. Reconnect and retry.')
@@ -54,10 +55,13 @@ async function request(action, payload = {}) {
 
 function remember(result) {
   version = result.version
+  section = result.viewing
   return result
 }
 
-export function open() {
+// The campus service sends one section at a time.
+export function open(sectionId) {
+  if (sectionId) section = sectionId
   // StrictMode mounts the app twice. Avoid racing two initial session cookies.
   pending ??= request().then(remember).finally(() => { pending = undefined })
   return pending

@@ -1,6 +1,10 @@
-import { check, InputError, mutate, project } from '../server/domain.js'
-import { seed, demoAction } from '../server/demo.js'
-import { database, digest, environment, identity, login, save, token } from '../server/store.js'
+import { gzip } from 'node:zlib'
+import { promisify } from 'node:util'
+import { check, InputError, isEnrolled, mutate, project, ROUTINE } from '../server/domain.js'
+import { seed, demoAction, demoView } from '../server/demo.js'
+import { accountUpdates, firstLogins, guardianContacts, hashLogins, logAccounts } from '../server/provision.js'
+import { edit, load, needs } from '../server/register.js'
+import { database, digest, environment, identity, linkedAccounts, login, save, token } from '../server/store.js'
 
 const LIMIT = 64 * 1024
 async function readBody(req) {
@@ -52,12 +56,12 @@ async function demo(db, session, action, input) {
   })
   const expiresAt = new Date(Date.now() + 86_400_000)
   if (action === 'open') {
-    if (current) return project(current.data, current.data.user)
+    if (current) return demoView(current.data)
     const secret = token()
     const data = seed()
     await collection.insertOne({ _id: digest(secret), expiresAt, data })
     session.set(secret)
-    return project(data, data.user)
+    return demoView(data)
   }
   checkVersion(current, input)
   const data = structuredClone(current.data)
@@ -66,7 +70,69 @@ async function demo(db, session, action, input) {
   return view
 }
 
-async function campus(db, session, action, input) {
+async function campusView(db, user, viewed) {
+  const faculty = user.role === 'faculty'
+  let only
+  const loaded = await load(db, data => {
+    only = !faculty ? data.students.find(s => s.id === user.studentId)?.sectionId
+      : data.sections.some(s => s.id === viewed) ? viewed : data.sections[0].id
+    return { sections: only ? [only] : [], audit: faculty ? 250 : 0 }
+  })
+  check(loaded, 'The campus register has not been configured.', 503)
+  if (!faculty) return project(loaded.data, user)
+  const view = project(loaded.data, user, Date.now(), only)
+  return { ...view, accounts: await linkedAccounts(db, view.students.map(s => s.id)) }
+}
+
+// Staff logins grant department-wide access, so they stay with the campus
+// operator's import. Faculty can manage only the two logins linked to a student.
+async function accountAction(db, data, action, p, user, hashed) {
+  if (action === 'logins') {
+    const accounts = await firstLogins(db, data, p.role, hashed)
+    logAccounts(data, user, accounts.length + ' ' + p.role + ' logins created')
+    return accounts
+  }
+  check(['student', 'guardian'].includes(p.role), 'Choose a student or guardian login.')
+  const student = data.students.find(s => s.id === p.studentId && isEnrolled(s))
+  check(student, 'Unknown student.', 404)
+  const { role, username, password, contact } = p
+  const disabled = p.disabled === true
+  const name = role === 'student' ? student.name : p.name
+  const accounts = await accountUpdates(db, data,
+    [{ role, name, username, password, contact, disabled, roll: student.roll }])
+  logAccounts(data, user, [student.roll, role, username, disabled ? 'access closed' : 'access open'].join(' · '))
+  return accounts
+}
+
+// Account changes that follow from a change to the register itself.
+async function followingAccounts(db, data, action, p, enrolled) {
+  const linked = filter => db.collection('accounts').find(filter).toArray()
+  if (action === 'unenroll') {
+    // Closes both logins, ends their sessions and forgets the guardian's contact.
+    return (await linked({ studentId: p.id })).map(a => ({ ...a, disabled: true, revision: token(),
+      ...(a.role === 'guardian' && { contact: { channels: [] } }) }))
+  }
+  const rename = async ids => (await linked({ role: 'student', studentId: { $in: ids } }))
+    .map(a => ({ ...a, name: data.students.find(s => s.id === a.studentId).name }))
+  if (action === 'student') return rename([p.id])
+  if (action !== 'import') return []
+  const rows = p.students.map(({ roll, guardian }) =>
+    ({ guardian, student: data.students.find(s => s.roll === roll.trim().toUpperCase()) }))
+    .filter(row => p.update || !enrolled.has(row.student.id))
+  return [...await rename(rows.map(row => row.student.id)),
+    ...await guardianContacts(db, data, rows.filter(row => row.guardian))]
+}
+
+// One change at a time in this process. The worker is separate, and register.js
+// detects its saves and tries again.
+let last = Promise.resolve()
+function exclusive(task) {
+  const run = last.then(task)
+  last = run.catch(() => {})
+  return run
+}
+
+async function campus(db, session, action, input, viewed) {
   const anon = { mode: 'campus', user: null }
   const sessions = db.collection('sessions')
   if (action === 'logout') {
@@ -83,20 +149,29 @@ async function campus(db, session, action, input) {
   const user = await identity(db, secret)
   if (!user && action === 'open') return anon
   check(user, 'Sign in again to continue.', 401)
-  const collection = db.collection('registers')
-  const current = await collection.findOne({ _id: 'active' })
-  check(current?.data?.mode === 'campus', 'The campus register has not been configured.', 503)
-  if (action === 'open' || action === 'login') return project(current.data, user)
-  checkVersion(current, input)
-  const data = structuredClone(current.data)
-  mutate(data, action, input.payload, user)
-  await save(collection, current, data)
-  return project(data, user)
+  if (action === 'open' || action === 'login') return campusView(db, user, viewed)
+  const p = input.payload
+  const accountsOnly = ['account', 'logins'].includes(action)
+  check(!accountsOnly || user.role === 'faculty', 'Faculty access is required.', 403)
+  const hashed = action === 'logins' ? await hashLogins(p.entries) : null
+  await exclusive(() => edit(db, data => needs(data, action, p, viewed), async data => {
+    // A register names the saved version it replaces. Other routine actions add to
+    // the record and cannot overwrite anyone, so only setup changes need this check.
+    if (!ROUTINE.includes(action) || (action === 'mark' && p.seen === undefined)) {
+      check(input.version === (data.setup ?? 0), 'The class setup changed. Refresh before saving.', 409)
+    }
+    if (accountsOnly) return { accounts: await accountAction(db, data, action, p, user, hashed) }
+    const enrolled = new Set(data.students.filter(isEnrolled).map(s => s.id))
+    mutate(data, action, p, user)
+    return { accounts: await followingAccounts(db, data, action, p, enrolled) }
+  }))
+  return campusView(db, user, viewed)
 }
 
 async function dispatch(req, res) {
   const mode = environment()
-  const action = new URL(req.url, 'http://localhost').searchParams.get('action') || 'open'
+  const query = new URL(req.url, 'http://localhost').searchParams
+  const action = query.get('action') || 'open'
   check(req.method === (action === 'open' ? 'GET' : 'POST'), 'Method not allowed.', 405)
   if (req.method === 'POST') {
     check(!req.headers['sec-fetch-site'] || req.headers['sec-fetch-site'] === 'same-origin',
@@ -112,7 +187,7 @@ async function dispatch(req, res) {
   const input = req.method === 'POST' ? await readBody(req) : null
   const session = cookies(req, res, mode)
   const db = await database()
-  return mode === 'campus' ? campus(db, session, action, input) : demo(db, session, action, input)
+  return mode === 'campus' ? campus(db, session, action, input, input?.view ?? query.get('section')) : demo(db, session, action, input)
 }
 
 export default async function handler(req, res) {
@@ -121,8 +196,15 @@ export default async function handler(req, res) {
   res.setHeader('X-Content-Type-Options', 'nosniff')
   try {
     const result = await dispatch(req, res)
+    let body = JSON.stringify(result)
+    // A section's semester is repetitive text and shrinks to a small fraction.
+    if (body.length > 4096 && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
+      body = await promisify(gzip)(body, { level: 4 })
+      res.setHeader('Content-Encoding', 'gzip')
+    }
+    res.setHeader('Vary', 'Accept-Encoding')
     res.statusCode = 200
-    res.end(JSON.stringify(result))
+    res.end(body)
   } catch (error) {
     const expected = error instanceof InputError
     res.statusCode = expected ? error.status : 503
